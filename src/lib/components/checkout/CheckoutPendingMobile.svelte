@@ -3,6 +3,7 @@
   /** Mobile checkout pending — HI-FI checkout-pending 4:454. */
   import Loader from "lucide-svelte/icons/loader";
   import ShieldCheck from "lucide-svelte/icons/shield-check";
+  import Phone from "lucide-svelte/icons/phone";
 
   export let ussdCode = "";
   export let timeRemaining = 0;
@@ -20,6 +21,12 @@
     const mins = Math.floor(safe / 60);
     const secs = safe % 60;
     return `${mins}:${secs.toString().padStart(2, "0")}`;
+  }
+
+  function dialUssd() {
+    if (!ussdCode) return;
+    const encoded = String(ussdCode).trim().replace(/#/g, "%23");
+    window.location.href = `tel:${encoded}`;
   }
 </script>
 
@@ -48,7 +55,7 @@
     </div>
 
     <div
-      class="flex w-full flex-col items-center gap-2 rounded-[14px] border border-brand bg-[#fff5f0] px-4 py-3.5"
+      class="flex w-full flex-col items-center gap-2.5 rounded-[14px] border border-brand bg-[#fff5f0] px-4 py-3.5"
     >
       <p
         class="m-0 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
@@ -58,6 +65,15 @@
       <p class="m-0 font-display text-[32px] font-bold text-brand">
         {ussdCode}
       </p>
+      <button
+        type="button"
+        disabled={!ussdCode}
+        class="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-4 text-[14px] font-extrabold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        on:click={dialUssd}
+      >
+        <Phone size={18} class="shrink-0" />
+        Dial Code
+      </button>
       <div
         class="flex w-full items-center justify-between gap-3 border-t border-brand/20 pt-2.5"
       >
