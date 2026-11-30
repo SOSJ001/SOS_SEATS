@@ -13,8 +13,9 @@
   export let eventTitle = "event";
   export let canPublish = false;
   export let canShare = true;
-  /** Tailwind classes for the trigger button background. */
-  export let triggerClass = "bg-paper";
+  /** Tailwind classes for trigger size, radius, and background. */
+  export let triggerClass =
+    "rounded-lg border-paper-border bg-paper px-2.5 py-1.5";
 
   const dispatch = createEventDispatcher();
 
@@ -49,22 +50,22 @@
 
 <svelte:window on:click={onWindowClick} on:keydown={onWindowKeydown} />
 
-<div class="relative" bind:this={root}>
+<div class="relative {open ? 'z-40' : 'z-0'}" bind:this={root}>
   <button
     bind:this={trigger}
     type="button"
-    class="flex cursor-pointer items-center rounded-lg border border-paper-border px-2.5 py-1.5 text-ink-secondary transition-colors hover:text-ink {triggerClass}"
+    class="flex cursor-pointer items-center justify-center border text-ink-secondary transition-colors hover:text-ink {triggerClass}"
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label="More actions for {eventTitle}"
-    on:click={toggle}
+    on:click|stopPropagation={toggle}
   >
     <Ellipsis class="size-4" aria-hidden="true" />
   </button>
 
   {#if open}
     <div
-      class="absolute right-0 top-full z-20 mt-1 min-w-[160px] overflow-hidden rounded-xl border border-paper-border bg-paper py-1 shadow-public-card"
+      class="absolute bottom-full right-0 z-40 mb-1 min-w-[160px] overflow-hidden rounded-xl border border-paper-border bg-paper py-1 shadow-public-card"
       role="menu"
     >
       {#if canShare}

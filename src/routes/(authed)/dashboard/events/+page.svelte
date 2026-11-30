@@ -168,7 +168,7 @@
     <!-- Events -->
     {#if isLoading}
       <div
-        class="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 lg:rounded-xl lg:border lg:border-paper-border lg:bg-paper lg:p-6"
+        class="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6 lg:rounded-xl lg:border lg:border-paper-border lg:bg-paper lg:p-6"
         aria-busy="true"
         aria-label="Loading events"
       >
@@ -187,7 +187,7 @@
       <RecentEventsEmpty />
     {:else}
       <div
-        class="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 lg:rounded-xl lg:border lg:border-paper-border lg:bg-paper lg:p-6"
+        class="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6 lg:rounded-xl lg:border lg:border-paper-border lg:bg-paper lg:p-6"
       >
         {#each filteredEvents as event (event.id)}
           <OrganiserEventCard {event} {organiserName} on:share={() => shareEvent(event)} />
