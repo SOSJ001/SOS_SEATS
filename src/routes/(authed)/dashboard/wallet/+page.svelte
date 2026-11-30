@@ -43,7 +43,7 @@
   $: withdrawNote =
     summary && !summary.withdrawalInProgress && summary.available <= 0 && summary.pending > 0
       ? "Ticket money becomes available 24 hours after your event starts."
-      : null;
+          : null;
   $: loadFailed = summaryError || historyError;
 
   async function loadSummary() {
@@ -112,7 +112,7 @@
         class="m-0 text-base font-extrabold leading-normal text-ink lg:text-lg"
       >
         Transaction History
-      </h2>
+          </h2>
       <WalletHistoryTabs
         {filter}
         on:change={(e) => {
@@ -121,21 +121,21 @@
           loadHistory();
         }}
       />
-    </div>
+          </div>
 
     {#if loadFailed}
       <div
         class="flex flex-col items-center gap-3 rounded-xl border border-paper-border bg-paper px-4 py-8 text-center lg:border-0"
       >
         <p class="m-0 text-sm text-ink-secondary">Could not load your wallet.</p>
-        <button
-          type="button"
+    <button
+      type="button"
           class="cursor-pointer rounded-lg border border-paper-border bg-paper px-4 py-2 text-[13px] font-bold text-ink hover:bg-paper-cream"
           on:click={loadAll}
         >
           Try again
-        </button>
-      </div>
+          </button>
+        </div>
     {:else if historyLoading}
       <p
         class="m-0 rounded-xl border border-paper-border bg-paper px-4 py-8 text-center text-sm text-ink-secondary lg:border-0"
@@ -144,13 +144,13 @@
       </p>
     {:else if rows.length === 0}
       <WalletEmptyState {filter} />
-    {:else}
+              {:else}
       <div class="hidden lg:block">
         <WalletHistoryTable rows={pageRows} />
-      </div>
+          </div>
       <div class="lg:hidden">
         <WalletHistoryList rows={pageRows} />
-      </div>
+        </div>
       <Pagination
         bind:page
         pageSize={PAGE_SIZE}
@@ -158,7 +158,7 @@
         label="transactions"
         class="rounded-2xl border border-paper-border bg-paper-cream px-4 py-3 lg:rounded-xl"
       />
-    {/if}
+  {/if}
 
     <p class="m-0 pt-1 text-xs leading-[1.4] text-ink-secondary lg:pt-0 lg:leading-normal">
       Ticket sales show your money after our {formatPlatformFeePercent()} fee. When you withdraw,

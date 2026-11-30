@@ -6,8 +6,11 @@
    */
   import { afterNavigate, invalidate } from "$app/navigation";
   import { sessionFromDb } from "$lib/store";
+  import Layers from "lucide-svelte/icons/layers";
+  import Ticket from "lucide-svelte/icons/ticket";
+  import Wallet from "lucide-svelte/icons/wallet";
   import ShareEventModal from "$lib/components/ShareEventModal.svelte";
-  import DashboardOverviewStats from "$lib/components/organizer/dashboard/DashboardOverviewStats.svelte";
+  import OrganiserStatGrid from "$lib/components/organizer/OrganiserStatGrid.svelte";
   import OrganiserToolkitBanner from "$lib/components/organizer/dashboard/OrganiserToolkitBanner.svelte";
   import RecentActivityCard from "$lib/components/organizer/dashboard/RecentActivityCard.svelte";
   import OrganiserEventCard from "$lib/components/organizer/events/OrganiserEventCard.svelte";
@@ -37,6 +40,36 @@
   $: ticketsSold = events.reduce((sum, e) => sum + e.ticketsSold, 0);
   $: capacity = events.reduce((sum, e) => sum + e.capacity, 0);
   $: revenue = events.reduce((sum, e) => sum + e.revenueValue, 0);
+  $: soldPct =
+    capacity > 0 ? ((ticketsSold / capacity) * 100).toFixed(1) : "0.0";
+  $: revenueLabel = `NLe ${Number(revenue || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+  $: overviewItems = [
+    {
+      label: "Total Revenue",
+      value: revenueLabel,
+      badge: "All sales",
+      tone: "brand",
+      icon: Wallet,
+      spanFullMobile: true,
+    },
+    {
+      label: "Total Events",
+      value: totalEvents.toLocaleString(),
+      badge: `${activeEvents} active`,
+      tone: "brand",
+      icon: Layers,
+    },
+    {
+      label: "Tickets Sold",
+      value: `${ticketsSold.toLocaleString()}/${capacity.toLocaleString()}`,
+      badge: `${soldPct}%`,
+      tone: "emerald",
+      icon: Ticket,
+    },
+  ];
 
   $: recentEvents = [...events]
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
@@ -61,13 +94,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-  <DashboardOverviewStats
-    {totalEvents}
-    {activeEvents}
-    {ticketsSold}
-    totalCapacity={capacity}
-    revenueValue={revenue}
-  />
+  <OrganiserStatGrid items={overviewItems} />
 
   <div class="hidden lg:block">
     <OrganiserToolkitBanner />

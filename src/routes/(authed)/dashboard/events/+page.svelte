@@ -7,14 +7,14 @@
   import { onMount } from "svelte";
   import { page } from "$app/stores";
   import Calendar from "lucide-svelte/icons/calendar";
-  import Check from "lucide-svelte/icons/check";
+  import CircleCheck from "lucide-svelte/icons/circle-check";
   import SquarePen from "lucide-svelte/icons/square-pen";
-  import X from "lucide-svelte/icons/x";
+  import CircleX from "lucide-svelte/icons/circle-x";
   import Search from "lucide-svelte/icons/search";
   import SearchX from "lucide-svelte/icons/search-x";
   import Plus from "lucide-svelte/icons/plus";
   import ShareEventModal from "$lib/components/ShareEventModal.svelte";
-  import EventsStatTile from "$lib/components/organizer/events/EventsStatTile.svelte";
+  import OrganiserStatGrid from "$lib/components/organizer/OrganiserStatGrid.svelte";
   import EventsFilterChips from "$lib/components/organizer/events/EventsFilterChips.svelte";
   import OrganiserEventCard from "$lib/components/organizer/events/OrganiserEventCard.svelte";
   import RecentEventsEmpty from "$lib/components/organizer/events/RecentEventsEmpty.svelte";
@@ -80,6 +80,45 @@
     ended: events.filter((e) => e.status === "cancelled" || e.status === "completed").length,
   };
 
+  $: eventStatItems = [
+    {
+      key: "all",
+      label: "Total events",
+      value: counts.total.toLocaleString(),
+      badge: "All",
+      sublabel: "Across all statuses",
+      tone: "brand",
+      icon: Calendar,
+    },
+    {
+      key: "published",
+      label: "Active",
+      value: counts.active.toLocaleString(),
+      badge: "Live",
+      sublabel: "Live & selling",
+      tone: "emerald",
+      icon: CircleCheck,
+    },
+    {
+      key: "draft",
+      label: "Draft",
+      value: counts.draft.toLocaleString(),
+      badge: "Pending",
+      sublabel: "Needs publishing",
+      tone: "amber",
+      icon: SquarePen,
+    },
+    {
+      key: "cancelled",
+      label: "Cancelled",
+      value: counts.ended.toLocaleString(),
+      badge: "Closed",
+      sublabel: "Ended / archived",
+      tone: "rose",
+      icon: CircleX,
+    },
+  ];
+
   $: query = searchQuery.trim().toLowerCase();
   $: filteredEvents = events.filter(
     (e) =>
@@ -119,19 +158,20 @@
       </button>
     </div>
   {:else}
-    <!-- Stats -->
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-      {#if isLoading}
+    {#if isLoading}
+      <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-4">
         {#each Array(4) as _}
-          <div class="h-20 animate-pulse rounded-xl bg-paper-border/60 lg:h-24 lg:rounded-2xl"></div>
+          <div class="h-[108px] animate-pulse rounded-2xl bg-paper-border/60"></div>
         {/each}
-      {:else}
-        <EventsStatTile label="Total events" value={counts.total} sub="Across all statuses" icon={Calendar} tone="brand" />
-        <EventsStatTile label="Active" value={counts.active} sub="Live & selling" icon={Check} tone="success" />
-        <EventsStatTile label="Draft" value={counts.draft} sub="Needs publishing" icon={SquarePen} tone="warning" />
-        <EventsStatTile label="Cancelled" value={counts.ended} sub="Ended / archived" icon={X} tone="error" />
-      {/if}
-    </div>
+      </div>
+    {:else}
+      <OrganiserStatGrid
+        items={eventStatItems}
+        interactive
+        activeKey={activeFilter}
+        on:select={(e) => (activeFilter = e.detail)}
+      />
+    {/if}
 
     <!-- Search + chips (mobile: chips first; desktop: search row first) -->
     <div class="flex flex-col gap-4">
