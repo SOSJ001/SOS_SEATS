@@ -6,12 +6,8 @@
    */
   import { afterNavigate, invalidate } from "$app/navigation";
   import { sessionFromDb } from "$lib/store";
-  import Layers from "lucide-svelte/icons/layers";
-  import Ticket from "lucide-svelte/icons/ticket";
-  import Wallet from "lucide-svelte/icons/wallet";
-  import { formatNle } from "$lib/client/walletFormat";
   import ShareEventModal from "$lib/components/ShareEventModal.svelte";
-  import DashboardStatCard from "$lib/components/organizer/dashboard/DashboardStatCard.svelte";
+  import DashboardOverviewStats from "$lib/components/organizer/dashboard/DashboardOverviewStats.svelte";
   import OrganiserToolkitBanner from "$lib/components/organizer/dashboard/OrganiserToolkitBanner.svelte";
   import RecentActivityCard from "$lib/components/organizer/dashboard/RecentActivityCard.svelte";
   import OrganiserEventCard from "$lib/components/organizer/events/OrganiserEventCard.svelte";
@@ -41,10 +37,6 @@
   $: ticketsSold = events.reduce((sum, e) => sum + e.ticketsSold, 0);
   $: capacity = events.reduce((sum, e) => sum + e.capacity, 0);
   $: revenue = events.reduce((sum, e) => sum + e.revenueValue, 0);
-  $: hasCapacity = capacity > 0 || ticketsSold === 0;
-  $: soldPct = hasCapacity
-    ? `${capacity > 0 ? +((ticketsSold / capacity) * 100).toFixed(1) : 0}%`
-    : "";
 
   $: recentEvents = [...events]
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
@@ -69,32 +61,13 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-  <!-- Stats -->
-  <div class="grid grid-cols-1 gap-2 lg:grid-cols-3 lg:gap-4">
-    <DashboardStatCard
-      label="Total Events"
-      value={totalEvents.toLocaleString()}
-      pill="{activeEvents} active"
-      icon={Layers}
-      tone="brand"
-    />
-    <DashboardStatCard
-      label="Tickets Sold"
-      value={hasCapacity
-        ? `${ticketsSold.toLocaleString()} / ${capacity.toLocaleString()}`
-        : ticketsSold.toLocaleString()}
-      pill={soldPct}
-      icon={Ticket}
-      tone="green"
-    />
-    <DashboardStatCard
-      label="Total Revenue"
-      value={formatNle(revenue)}
-      pill="All sales"
-      icon={Wallet}
-      tone="blue"
-    />
-  </div>
+  <DashboardOverviewStats
+    {totalEvents}
+    {activeEvents}
+    {ticketsSold}
+    totalCapacity={capacity}
+    revenueValue={revenue}
+  />
 
   <div class="hidden lg:block">
     <OrganiserToolkitBanner />
