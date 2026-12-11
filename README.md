@@ -208,7 +208,7 @@ Endpoint: `POST /api/monime/webhook`. Set `https://<site>/api/monime/webhook` as
 Endpoint: `POST /api/telegram/webhook`. Register it once per domain by opening this URL in a browser:
 
 ```text
-https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://sosseats.netlify.app/api/telegram/webhook&secret_token=<SECRET>
+https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://sosseats.app/api/telegram/webhook&secret_token=<SECRET>
 ```
 
 Check it with:
@@ -234,7 +234,7 @@ The Vite dev server rejects unknown hosts, so add the tunnel hostname to `server
 ## Troubleshooting
 
 - `Resend send failed: 403 ... not authorized to send emails from <domain>`: the domain in `RESEND_FROM` does not match the domain verified in Resend (or the API key is restricted to another domain). For example `sosseats.com` instead of the verified `sosseats.app`.
-- Telegram bot does not reply: open `getWebhookInfo`. A 401 error means `TELEGRAM_WEBHOOK_SECRET` differs from the registered `secret_token`; a 404 means the code is not deployed at that URL.
+- Telegram bot does not reply: open `getWebhookInfo`. A 401 error means `TELEGRAM_WEBHOOK_SECRET` differs from the registered `secret_token`; a 404 means the code is not deployed at that URL; a 301 or 302 means the registered URL redirects (for example the `netlify.app` subdomain redirecting to the primary domain). Telegram does not follow redirects, so register the primary domain.
 - Tunnel requests blocked by Vite: add the tunnel host to `server.allowedHosts` in `vite.config.js`.
 
 ## Deployment (Netlify)
