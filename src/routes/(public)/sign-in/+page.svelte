@@ -10,12 +10,16 @@
   import AuthHeroPanel from "$lib/components/auth/AuthHeroPanel.svelte";
   import AuthPanelShell from "$lib/components/auth/AuthPanelShell.svelte";
   import RoleCard from "$lib/components/auth/RoleCard.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { SIGN_IN_SHARE } from "$lib/share/meta.js";
 
   $: next = $page.url.searchParams.get("next");
   $: attendeeHref = signInHref(next, "attendee");
   $: organizerHref = signInHref(next, "organizer");
   $: staffHref = `/sign-in/staff${authSearchParams({ next })}`;
 </script>
+
+<ShareMeta title={SIGN_IN_SHARE.title} description={SIGN_IN_SHARE.description} />
 
 <!-- Mobile role-selector (HI-FI 261:60) -->
 <div class="flex min-h-screen flex-col bg-white text-ink lg:hidden">

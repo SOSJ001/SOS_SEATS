@@ -20,6 +20,8 @@
   import CheckoutPendingLayout from "$lib/components/checkout/CheckoutPendingLayout.svelte";
   import MarketplaceCheckoutFailedLayout from "$lib/components/checkout/MarketplaceCheckoutFailedLayout.svelte";
   import MarketplaceCheckoutCard from "$lib/components/public/MarketplaceCheckoutCard.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { STEP_SHARE } from "$lib/share/meta.js";
 
   const STORAGE_KEY = "sos_mm_checkout";
   const PAYMENT_METHODS = ["orange_money", "afrimoney"];
@@ -547,13 +549,7 @@
   }
 </script>
 
-<svelte:head>
-  <title
-    >{event?.name
-      ? `Checkout · ${event.name} · SOS SEATS`
-      : "Checkout · SOS SEATS"}</title
-  >
-</svelte:head>
+<ShareMeta title={STEP_SHARE.checkout.title} description={STEP_SHARE.checkout.description} />
 
 {#if !event}
   <div class="flex h-full min-h-0 items-center justify-center bg-paper p-8">

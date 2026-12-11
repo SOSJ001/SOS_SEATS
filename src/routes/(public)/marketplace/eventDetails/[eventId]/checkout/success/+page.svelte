@@ -2,6 +2,8 @@
   // @ts-nocheck
   /** Buyer MM checkout success — Figma desktop-checkout-success 787:1466. */
   import MarketplaceCheckoutSuccessLayout from "$lib/components/checkout/MarketplaceCheckoutSuccessLayout.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { STEP_SHARE } from "$lib/share/meta.js";
   import { formatHeroDateTime } from "$lib/utils/formatHeroDateTime.js";
 
   export let data;
@@ -24,13 +26,10 @@
     : "/marketplace";
 </script>
 
-<svelte:head>
-  <title
-    >{event?.name
-      ? `Payment Confirmed · ${event.name} · SOS SEATS`
-      : "Payment Confirmed · SOS SEATS"}</title
-  >
-</svelte:head>
+<ShareMeta
+  title={STEP_SHARE.paymentConfirmed.title}
+  description={STEP_SHARE.paymentConfirmed.description}
+/>
 
 {#if !event || !order}
   <div class="flex h-full min-h-0 items-center justify-center bg-paper p-8">

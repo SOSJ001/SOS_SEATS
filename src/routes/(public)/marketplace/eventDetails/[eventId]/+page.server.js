@@ -1,8 +1,9 @@
 import { error } from "@sveltejs/kit";
-import { getEventById, loadPublicEvents } from "$lib/supabase";
-import { getMaxPerOrder } from "$lib/server/events";
+import { getEventById, loadPublicEvents, supabase } from "$lib/supabase";
+import { getMaxPerOrder, isEventOnSale } from "$lib/server/events";
 import { DEFAULT_CATEGORY } from "$lib/eventCategories";
 import { getActiveHoldCounts } from "$lib/server/payments";
+import { PLATFORM_SHARE, shareBlurb } from "$lib/share/meta.js";
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ params, locals }) {
@@ -75,7 +76,25 @@ export async function load({ params, locals }) {
       max_seats_per_order: await getMaxPerOrder(eventId),
     },
     is_free_event: !!isFreeEvent,
+    event_visibility: eventData.event_visibility || "public",
+    status: eventData.status || "",
   };
+
+  const placeLine = [event.date, event.venue].filter(Boolean).join(" at ");
+  const share = isEventOnSale(eventData)
+    ? {
+        title: event.name || PLATFORM_SHARE.title,
+        description: shareBlurb(
+          event.description,
+          placeLine || "Buy tickets on SOS SEATS."
+        ),
+        image: coverUrl(event.image),
+      }
+    : {
+        title: PLATFORM_SHARE.title,
+        description: PLATFORM_SHARE.description,
+        image: null,
+      };
 
   const allPublic = (await loadPublicEvents()) || [];
   const relatedEvents = allPublic
@@ -91,5 +110,13 @@ export async function load({ params, locals }) {
       is_free_event: e.price === "Free" || e.is_free_event,
     }));
 
-  return { event, ticketTypes, relatedEvents };
+  return { event, ticketTypes, relatedEvents, share };
+}
+
+/** @param {string | null | undefined} filePath */
+function coverUrl(filePath) {
+  if (!filePath) return null;
+  if (String(filePath).startsWith("http")) return filePath;
+  const { data } = supabase.storage.from("event_images").getPublicUrl(filePath);
+  return data?.publicUrl || null;
 }

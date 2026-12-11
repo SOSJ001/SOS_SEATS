@@ -11,6 +11,8 @@
   import AuthWordmark from "$lib/components/auth/AuthWordmark.svelte";
   import CheckoutEventHero from "$lib/components/checkout/CheckoutEventHero.svelte";
   import CheckoutAccountChoiceCard from "$lib/components/checkout/CheckoutAccountChoiceCard.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { STEP_SHARE } from "$lib/share/meta.js";
 
   export let data;
 
@@ -22,12 +24,10 @@
   $: eventHref = `/marketplace/eventDetails/${event.id}`;
   $: heroDateTime = formatHeroDateTime(event.dateRaw, event.time);
   $: heroVenue = (event.location || event.venue || "").trim();
-  $: pageTitle = intent === "claim" ? "Continue claim" : "Continue checkout";
+  $: share = intent === "claim" ? STEP_SHARE.continueClaim : STEP_SHARE.continueCheckout;
 </script>
 
-<svelte:head>
-  <title>{pageTitle} · {event.name} · SOS SEATS</title>
-</svelte:head>
+<ShareMeta title={share.title} description={share.description} />
 
 <div class="flex min-h-screen flex-col bg-paper-cream lg:h-full lg:flex-row lg:bg-transparent">
   <div class="hidden lg:contents">

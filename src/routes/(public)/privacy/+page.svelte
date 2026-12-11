@@ -1,5 +1,6 @@
 <script>
   import LegalPage from "$lib/components/legal/LegalPage.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import LegalSection from "$lib/components/legal/LegalSection.svelte";
   import { LEGAL } from "$lib/legal/legalConfig.js";
 
@@ -44,6 +45,8 @@
     },
   ];
 </script>
+
+<ShareMeta title="Privacy" description="How SOS SEATS handles your information." />
 
 <LegalPage
   title="Privacy Policy"

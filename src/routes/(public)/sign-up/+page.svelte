@@ -11,6 +11,8 @@
   import LegalConsentNote from "$lib/components/legal/LegalConsentNote.svelte";
   import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
   import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { SIGN_UP_SHARE } from "$lib/share/meta.js";
 
   let userName = "";
   let email = "";
@@ -58,6 +60,8 @@
     }
   }
 </script>
+
+<ShareMeta title={SIGN_UP_SHARE.title} description={SIGN_UP_SHARE.description} />
 
 <!-- Mobile Sign Up (HI-FI 947:1932) -->
 <div class="flex min-h-screen flex-col bg-paper-cream text-ink lg:hidden">
