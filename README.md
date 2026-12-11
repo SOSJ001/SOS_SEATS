@@ -173,6 +173,7 @@ Notes:
 - If the Resend keys are missing, the reset page still shows "Check your inbox" (it never reveals whether an account exists), but no email is sent and the server logs "Resend is not configured". Set both Resend keys before relying on email reset.
 
 - Turnstile: set `PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` from the Cloudflare dashboard. `TURNSTILE_HOSTNAMES` is a comma separated list of hostnames allowed in the siteverify response; list every domain the site is served from, and add the same domains to the widget in Cloudflare. If `TURNSTILE_SECRET` is unset, the check is skipped and sign-in falls back to a short per-account lock.
+- On Netlify, set `TURNSTILE_HOSTNAMES` to your production domains (for example `yourdomain.com,www.yourdomain.com`), not `localhost`. If it is wrong, every Turnstile check fails in production.
 - `PUBLIC_APP_URL` (for example `https://sosseats.app`) pins the domain used in reset emails.
 
 Monime account and Space setup: [Monime](https://monime.io/).
