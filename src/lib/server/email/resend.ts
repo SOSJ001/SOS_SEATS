@@ -70,3 +70,25 @@ export function sendPasswordResetEmail(to: string, link: string): Promise<boolea
 
   return sendEmail({ to, subject: "Reset your SOS SEATS password", html, text });
 }
+
+export function sendPasswordChangedEmail(to: string): Promise<boolean> {
+  const text = [
+    "Your SOS SEATS password was just changed.",
+    "",
+    "If this was you, no action is needed.",
+    "If this was not you, reset your password again and contact support right away.",
+  ].join("\n");
+
+  const html = `
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#12041c">
+  <h1 style="font-size:20px;margin:0 0 12px">Your password was changed</h1>
+  <p style="font-size:14px;line-height:1.5;margin:0 0 12px;color:#4b4453">
+    The password for your SOS SEATS account was just changed.
+  </p>
+  <p style="font-size:14px;line-height:1.5;margin:0;color:#4b4453">
+    If this was not you, reset your password again and contact support right away.
+  </p>
+</div>`.trim();
+
+  return sendEmail({ to, subject: "Your SOS SEATS password was changed", html, text });
+}

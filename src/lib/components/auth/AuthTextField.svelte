@@ -15,6 +15,8 @@
   export let showLeadingIcon = false;
   export let leadingIcon = "mail";
   export let showPasswordToggle = false;
+  /** Optional on-screen keyboard hint, e.g. "numeric" for codes. */
+  export let inputmode = undefined;
   /** `"default"` | `"mobile"` — mobile matches Figma 4:325 (52px / SHOW text). */
   export let variant = "default";
 
@@ -75,6 +77,7 @@
         {autocomplete}
         {placeholder}
         {type}
+        {inputmode}
         {value}
         on:input={onInput}
         class="min-w-0 flex-1 border-0 bg-transparent p-0 focus:outline-none focus:ring-0 {isMobile

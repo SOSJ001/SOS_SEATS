@@ -17,6 +17,8 @@
   import AuthTextField from "$lib/components/auth/AuthTextField.svelte";
   import AuthPrimaryButton from "$lib/components/auth/AuthPrimaryButton.svelte";
   import ResetChannelButton from "$lib/components/auth/ResetChannelButton.svelte";
+  import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
+  import { turnstileOn } from "$lib/auth/turnstile.js";
 
   const TG_STORAGE_KEY = "sos_reset_telegram";
   const TG_TTL_MS = 10 * 60 * 1000;
@@ -33,6 +35,10 @@
   let password = "";
   let confirmPassword = "";
   let confirming = false;
+  let turnstileToken = "";
+  let resetWidget;
+
+  $: waitingForCheck = turnstileOn() && !turnstileToken;
 
   $: role = $page.url.searchParams.get("role");
   $: next = $page.url.searchParams.get("next");
@@ -86,9 +92,10 @@
       const res = await fetch("/api/auth/reset/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, channel }),
+        body: JSON.stringify({ identifier, channel, turnstileToken }),
       });
       const body = await res.json().catch(() => ({}));
+      resetWidget?.reset();
       if (!res.ok) {
         errorMessage = body.error || "Could not start the reset. Please try again.";
         return;
@@ -109,6 +116,7 @@
       }
       step = "telegram";
     } catch {
+      resetWidget?.reset();
       errorMessage = "Something went wrong. Please try again.";
     } finally {
       pendingChannel = null;
@@ -153,6 +161,7 @@
 
 <svelte:head>
   <title>Reset password - SOS SEATS</title>
+  <meta name="referrer" content="no-referrer" />
 </svelte:head>
 
 <AuthResetFrame title="Reset password" {subtitle} let:variant>
@@ -176,7 +185,7 @@
           title="Email me a link"
           description="For accounts created with an email address."
           loading={pendingChannel === "email"}
-          disabled={!!pendingChannel}
+          disabled={!!pendingChannel || waitingForCheck}
           on:click={() => requestReset("email")}
         />
         <ResetChannelButton
@@ -184,10 +193,16 @@
           title="Verify with Telegram"
           description="For phone accounts. Your Telegram must use the same number."
           loading={pendingChannel === "telegram"}
-          disabled={!!pendingChannel}
+          disabled={!!pendingChannel || waitingForCheck}
           on:click={() => requestReset("telegram")}
         />
       </div>
+
+      <TurnstileWidget
+        bind:this={resetWidget}
+        bind:token={turnstileToken}
+        action="password_reset"
+      />
 
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
@@ -244,6 +259,7 @@
         bind:value={code}
         placeholder="123456"
         autocomplete="one-time-code"
+        inputmode="numeric"
         showLeadingIcon={true}
         leadingIcon="lock"
         {variant}

@@ -12,8 +12,10 @@ import {
   setUserSessionCookie,
   withRegistryUserName,
 } from "$lib/server/auth";
+import { MAX_PASSWORD_LENGTH, clientIp } from "$lib/server/security/rateLimit";
+import { ipGate } from "$lib/server/security/authGuard";
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
   let body: { token?: string; code?: string; password?: string };
   try {
     body = await request.json();
@@ -34,8 +36,20 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
       { status: 400 },
     );
   }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return json(
+      { error: `Password should be at most ${MAX_PASSWORD_LENGTH} characters` },
+      { status: 400 },
+    );
+  }
+  if (token.length > 128) {
+    return json({ error: "This reset link is invalid or has expired." }, { status: 400 });
+  }
 
   try {
+    const ipFail = await ipGate("reset_confirm:ip", clientIp(getClientAddress), 60, 10 * 60);
+    if (ipFail) return json(ipFail.body, { status: ipFail.status });
+
     const result = await confirmPasswordReset({ token, code, password });
     if (!result.ok) {
       return json({ error: result.error }, { status: result.status });

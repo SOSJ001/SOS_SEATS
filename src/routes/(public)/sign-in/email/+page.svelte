@@ -9,11 +9,25 @@
   import AuthPanelShell from "$lib/components/auth/AuthPanelShell.svelte";
   import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
   import AuthChangeRoleLink from "$lib/components/auth/AuthChangeRoleLink.svelte";
+  import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
+  import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
 
   let identifier = "";
   let password = "";
   let errorMessage = null;
   let loading = false;
+  /** Set by the server after repeated failures on this account. */
+  let captchaRequired = false;
+  let turnstileToken = "";
+  let mobileWidget;
+  let desktopWidget;
+
+  $: waitingForCheck = captchaRequired && turnstileOn() && !turnstileToken;
+
+  function resetTurnstile() {
+    mobileWidget?.reset();
+    desktopWidget?.reset();
+  }
 
   $: role = $page.url.searchParams.get("role");
   $: next = $page.url.searchParams.get("next");
@@ -26,10 +40,12 @@
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, turnstileToken }),
       });
       const body = await res.json().catch(() => ({}));
+      resetTurnstile();
       if (!res.ok) {
+        if (body.captchaRequired) captchaRequired = true;
         errorMessage = body.error || "Sign in failed";
         loading = false;
         return;
@@ -37,6 +53,7 @@
       await invalidateAll();
       goto(safeNext(next, role));
     } catch {
+      resetTurnstile();
       errorMessage = "Something went wrong. Please try again.";
       loading = false;
     }
@@ -88,6 +105,14 @@
       >
         Forgot password?
       </a>
+      {#if captchaRequired}
+        <TurnstileWidget
+          bind:this={mobileWidget}
+          bind:token={turnstileToken}
+          action="login"
+          media={MOBILE_MEDIA}
+        />
+      {/if}
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
       {/if}
@@ -101,7 +126,7 @@
     </p>
 
     <div class="flex w-full flex-col items-start gap-4">
-      <AuthPrimaryButton size="mobile" disabled={loading}>
+      <AuthPrimaryButton size="mobile" disabled={loading || waitingForCheck}>
         {loading ? "Signing in…" : "Sign In"}
       </AuthPrimaryButton>
 
@@ -174,11 +199,20 @@
         Forgot password?
       </a>
 
+      {#if captchaRequired}
+        <TurnstileWidget
+          bind:this={desktopWidget}
+          bind:token={turnstileToken}
+          action="login"
+          media={DESKTOP_MEDIA}
+        />
+      {/if}
+
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
       {/if}
 
-      <AuthPrimaryButton disabled={loading}>
+      <AuthPrimaryButton disabled={loading || waitingForCheck}>
         {loading ? "Signing in…" : "Sign In"}
       </AuthPrimaryButton>
     </form>

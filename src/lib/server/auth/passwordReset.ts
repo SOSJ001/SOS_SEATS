@@ -14,6 +14,8 @@ import {
   removeKeyboard,
   sendTelegramMessage,
 } from "$lib/server/telegram/bot";
+import { sendPasswordChangedEmail } from "$lib/server/email/resend";
+import { hashKey, ipKey, rateHit } from "$lib/server/security/rateLimit";
 
 export type ResetChannel = "email" | "telegram";
 
@@ -22,9 +24,15 @@ export const RESET_MIN_PASSWORD = 6;
 const EMAIL_TTL_MS = 30 * 60 * 1000;
 const TELEGRAM_TTL_MS = 10 * 60 * 1000;
 const IDENTIFIER_LIMIT = 3;
-const IDENTIFIER_WINDOW_MS = 15 * 60 * 1000;
-const IP_LIMIT = 10;
-const IP_WINDOW_MS = 60 * 60 * 1000;
+const IDENTIFIER_WINDOW_S = 15 * 60;
+// High because Sierra Leone mobile carriers share one public IP across many users.
+const IP_LIMIT = 30;
+const IP_WINDOW_S = 60 * 60;
+const EMAIL_PER_ACCOUNT_HOUR = 3;
+const EMAIL_PER_ACCOUNT_DAY = 5;
+// Below Resend's free 100 / day, leaving room for "password changed" notices.
+const EMAIL_SITE_DAY = 80;
+const DAY_S = 24 * 60 * 60;
 const MAX_CODE_ATTEMPTS = 5;
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 
@@ -110,24 +118,22 @@ export async function pruneResetTokens(): Promise<void> {
   if (error) console.error("password reset prune failed:", error.message);
 }
 
-async function countSince(column: string, value: string, windowMs: number): Promise<number> {
-  const db = getServerSupabase();
-  const since = new Date(Date.now() - windowMs).toISOString();
-  const { count, error } = await db
-    .from(TABLE)
-    .select("id", { count: "exact", head: true })
-    .eq(column, value)
-    .gte("created_at", since);
-  if (error) throw new Error(error.message);
-  return count ?? 0;
+/** Counts this reset request; true when the identifier or IP is over its limit. */
+export async function isResetRateLimited(identifierHash: string, ip: string): Promise<boolean> {
+  if (!(await rateHit("reset:ip", ipKey(ip), IP_LIMIT, IP_WINDOW_S))) return true;
+  return !(await rateHit("reset:identifier", identifierHash, IDENTIFIER_LIMIT, IDENTIFIER_WINDOW_S));
 }
 
-export async function isResetRateLimited(identifierHash: string, ipHash: string): Promise<boolean> {
-  const [byIdentifier, byIp] = await Promise.all([
-    countSince("identifier_hash", identifierHash, IDENTIFIER_WINDOW_MS),
-    countSince("ip_hash", ipHash, IP_WINDOW_MS),
-  ]);
-  return byIdentifier >= IDENTIFIER_LIMIT || byIp >= IP_LIMIT;
+/** Per-account and site-wide caps on reset emails; false means skip sending. */
+export async function resetEmailAllowed(authUserId: string): Promise<boolean> {
+  const acct = hashKey(authUserId);
+  if (!(await rateHit("reset_email:acct_hour", acct, EMAIL_PER_ACCOUNT_HOUR, 60 * 60))) return false;
+  if (!(await rateHit("reset_email:acct_day", acct, EMAIL_PER_ACCOUNT_DAY, DAY_S))) return false;
+  if (!(await rateHit("reset_email:site", "all", EMAIL_SITE_DAY, DAY_S))) {
+    console.warn("password reset: daily email cap reached, not sending");
+    return false;
+  }
+  return true;
 }
 
 /** Inserts a reset row and returns the raw token (only its hash is stored). */
@@ -211,12 +217,17 @@ export async function confirmPasswordReset(input: {
         status: 400,
       };
     }
-    if (row.attempts >= MAX_CODE_ATTEMPTS) {
+    // Count the guess first, atomically, so parallel guesses cannot exceed the limit.
+    const { data: attempt, error: attemptErr } = await db.rpc("reset_code_attempt", {
+      p_id: row.id,
+      p_max: MAX_CODE_ATTEMPTS,
+    });
+    if (attemptErr) throw new Error(attemptErr.message);
+    if (attempt === null || attempt === undefined) {
       return { ok: false, error: "Too many wrong codes. Please start again.", status: 429 };
     }
     const code = (input.code || "").replace(/\s/g, "");
     if (!/^\d{6}$/.test(code) || !hashesEqual(sha256(code), row.code_hash)) {
-      await db.from(TABLE).update({ attempts: row.attempts + 1 }).eq("id", row.id);
       return { ok: false, error: "That code is not correct.", status: 400 };
     }
   }
@@ -242,6 +253,8 @@ export async function confirmPasswordReset(input: {
     password: input.password,
   });
   if (updateErr) {
+    // Keep the link usable so a rejected password (e.g. a leaked one) can be retried.
+    await db.from(TABLE).update({ consumed_at: null }).eq("id", row.id);
     return { ok: false, error: updateErr.message || "Could not update password", status: 400 };
   }
 
@@ -251,7 +264,25 @@ export async function confirmPasswordReset(input: {
     .eq("auth_user_id", user.id)
     .is("consumed_at", null);
 
+  await notifyPasswordChanged(user, row);
+
   return { ok: true, user };
+}
+
+const CHANGED_TELEGRAM =
+  "Your SOS SEATS password was just changed. If this was not you, contact support right away.";
+
+/** Best-effort "password changed" notice to the channel that owns the account. */
+async function notifyPasswordChanged(user: User, row: ResetRow): Promise<void> {
+  try {
+    if (row.channel === "telegram" && row.telegram_user_id) {
+      await sendTelegramMessage(row.telegram_user_id, CHANGED_TELEGRAM);
+    } else if (user.email && !isPhoneSyntheticEmail(user.email)) {
+      await sendPasswordChangedEmail(user.email);
+    }
+  } catch (err) {
+    console.error("password changed notice failed:", err instanceof Error ? err.message : err);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -315,11 +346,9 @@ export async function handleTelegramContact(
     .maybeSingle();
   if (error) throw new Error(error.message);
 
+  // No pending reset for this Telegram user: stay silent so stray contacts cannot spam.
   const row = data as ResetRow | null;
-  if (!row) {
-    await sendTelegramMessage(chatId, BOT_EXPIRED, removeKeyboard);
-    return;
-  }
+  if (!row) return;
 
   const phone = normalizeSlPhone(contact.phone_number || "");
   let matches = false;

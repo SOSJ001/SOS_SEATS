@@ -10,12 +10,24 @@
   import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
   import { authSearchParams, safeNext } from "$lib/auth/postAuthRedirect.js";
   import LegalConsentNote from "$lib/components/legal/LegalConsentNote.svelte";
+  import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
+  import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
 
   let userName = "";
   let phone = "";
   let password = "";
   let errorMessage = null;
   let loading = false;
+  let turnstileToken = "";
+  let mobileWidget;
+  let desktopWidget;
+
+  $: waitingForCheck = turnstileOn() && !turnstileToken;
+
+  function resetTurnstile() {
+    mobileWidget?.reset();
+    desktopWidget?.reset();
+  }
 
   $: role = $page.url.searchParams.get("role");
   $: next = $page.url.searchParams.get("next");
@@ -28,9 +40,10 @@
       const res = await fetch("/api/auth/phone/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, password, userName }),
+        body: JSON.stringify({ phone, password, userName, turnstileToken }),
       });
       const body = await res.json().catch(() => ({}));
+      resetTurnstile();
       if (!res.ok) {
         errorMessage = body.error || "Could not create account";
         loading = false;
@@ -39,6 +52,7 @@
       await invalidateAll();
       goto(safeNext(next, role));
     } catch {
+      resetTurnstile();
       errorMessage = "Something went wrong. Please try again.";
       loading = false;
     }
@@ -90,6 +104,12 @@
         showPasswordToggle={true}
         variant="mobile"
       />
+      <TurnstileWidget
+        bind:this={mobileWidget}
+        bind:token={turnstileToken}
+        action="signup"
+        media={MOBILE_MEDIA}
+      />
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
       {/if}
@@ -98,7 +118,7 @@
     <LegalConsentNote action="creating an account" tone="text-ink-muted" class="w-full text-center" />
 
     <div class="flex w-full flex-col items-start gap-4">
-      <AuthPrimaryButton size="mobile" disabled={loading}>
+      <AuthPrimaryButton size="mobile" disabled={loading || waitingForCheck}>
         {loading ? "Creating account…" : "Create Account"}
       </AuthPrimaryButton>
 
@@ -168,11 +188,18 @@
         showPasswordToggle={true}
       />
 
+      <TurnstileWidget
+        bind:this={desktopWidget}
+        bind:token={turnstileToken}
+        action="signup"
+        media={DESKTOP_MEDIA}
+      />
+
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
       {/if}
 
-      <AuthPrimaryButton disabled={loading}>
+      <AuthPrimaryButton disabled={loading || waitingForCheck}>
         {loading ? "Creating account…" : "Create Account"}
       </AuthPrimaryButton>
     </form>

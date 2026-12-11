@@ -1,6 +1,7 @@
 <script>
   // @ts-nocheck
   /** Set a new password from an emailed reset link (?token=...). */
+  import { onMount } from "svelte";
   import { goto, invalidateAll } from "$app/navigation";
   import { page } from "$app/stores";
   import LifeBuoy from "lucide-svelte/icons/life-buoy";
@@ -15,7 +16,15 @@
   let errorMessage = null;
   let loading = false;
 
-  $: token = $page.url.searchParams.get("token") || "";
+  // Read once, then drop it from the address bar and history.
+  const token = $page.url.searchParams.get("token") || "";
+
+  onMount(() => {
+    if (!token) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("token");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  });
 
   const cardClass =
     "flex w-full flex-col gap-4 rounded-2xl border border-paper-border bg-white p-4 shadow-[0px_2px_4px_rgba(18,4,28,0.03),0px_10px_14px_rgba(18,4,28,0.05)] lg:gap-[var(--auth-form-gap)] lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none";
@@ -50,6 +59,7 @@
 
 <svelte:head>
   <title>Set a new password - SOS SEATS</title>
+  <meta name="referrer" content="no-referrer" />
 </svelte:head>
 
 <AuthResetFrame

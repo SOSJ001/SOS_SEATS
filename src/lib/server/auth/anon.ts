@@ -20,6 +20,9 @@ export function getAnonSupabase(): SupabaseClient {
     throw new Error("Missing env PUBLIC_SUPABASE_ANON_KEY");
   }
 
-  cached = createClient(url, key);
+  // Shared across requests on a warm function: never keep or refresh a session.
+  cached = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
   return cached;
 }

@@ -146,6 +146,14 @@ RESEND_FROM="SOS SEATS <no-reply@yourdomain.com>"
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_BOT_USERNAME=
 TELEGRAM_WEBHOOK_SECRET=
+
+# Cloudflare Turnstile (optional; bot check on sign-up, sign-in and reset)
+PUBLIC_TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET=
+TURNSTILE_HOSTNAMES=localhost,127.0.0.1
+
+# Base URL for reset links (optional; defaults to the request origin)
+PUBLIC_APP_URL=
 ```
 
 Generate `SESSION_SECRET` with:
@@ -164,7 +172,29 @@ Notes:
 - If the Telegram keys are missing, choosing Telegram on the reset page shows "Telegram reset is not available right now. Please contact support."
 - If the Resend keys are missing, the reset page still shows "Check your inbox" (it never reveals whether an account exists), but no email is sent and the server logs "Resend is not configured". Set both Resend keys before relying on email reset.
 
+- Turnstile: set `PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` from the Cloudflare dashboard. `TURNSTILE_HOSTNAMES` is a comma separated list of hostnames allowed in the siteverify response; list every domain the site is served from, and add the same domains to the widget in Cloudflare. If `TURNSTILE_SECRET` is unset, the check is skipped and sign-in falls back to a short per-account lock.
+- `PUBLIC_APP_URL` (for example `https://sosseats.app`) pins the domain used in reset emails.
+
 Monime account and Space setup: [Monime](https://monime.io/).
+
+## Auth abuse protection
+
+Limits are stored in the `auth_rate_events` table (migration `20261211120000_auth_rate_limits.sql`) and checked atomically in Postgres. Keys are hashed; IPv6 is grouped by /64.
+
+| Surface | Limit |
+| --- | --- |
+| Sign-in per IP | 100 per 15 min |
+| Sign-in per account and IP | 10 failures per 15 min |
+| Sign-in per account | Turnstile after 3 failures in 15 min, hard stop at 50 per hour |
+| Sign-up per IP | 30 per hour, Turnstile always |
+| Reset request | 3 per identifier per 15 min, 30 per IP per hour, Turnstile always |
+| Reset emails | 3 per account per hour, 5 per day, 80 site wide per day |
+| Reset confirm per IP | 60 per 10 min, 5 wrong codes per token |
+| Telegram bot | 5 replies per user per 10 min |
+
+Turnstile actions: `signup`, `login`, `staff_login`, `password_reset`.
+
+Recommended Supabase dashboard settings: raise Auth rate limits to fit shared mobile IPs, enable leaked password protection, set OTP expiry to 3600 seconds or less, and keep Postgres up to date.
 
 ## Webhooks
 

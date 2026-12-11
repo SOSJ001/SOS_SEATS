@@ -13,9 +13,16 @@ import {
   isUsernameTaken,
   provisionAuthUsername,
 } from "$lib/server/auth";
+import {
+  MAX_PASSWORD_LENGTH,
+  TOO_MANY_ATTEMPTS,
+  clientIp,
+  isSupabaseRateLimited,
+} from "$lib/server/security/rateLimit";
+import { signUpGate } from "$lib/server/security/authGuard";
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
-  let body: { phone?: string; password?: string; userName?: string };
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  let body: { phone?: string; password?: string; userName?: string; turnstileToken?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -40,6 +47,12 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
       { status: 400 },
     );
   }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return json(
+      { error: `Password should be at most ${MAX_PASSWORD_LENGTH} characters` },
+      { status: 400 },
+    );
+  }
 
   const usernameNorm = normalizeUsername(userNameRaw);
   if (!usernameNorm.ok) {
@@ -51,7 +64,10 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
     return json({ error: normalized.error }, { status: 400 });
   }
 
+  const ip = clientIp(getClientAddress);
   try {
+    const gate = await signUpGate(ip, body.turnstileToken);
+    if (gate) return json(gate.body, { status: gate.status });
     if (await isUsernameTaken(usernameNorm.username)) {
       return json({ error: "Username already taken" }, { status: 400 });
     }
@@ -69,6 +85,10 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 
   if (error?.message === AUTH_SERVICE_UNREACHABLE) {
     return json({ error: AUTH_SERVICE_UNREACHABLE }, { status: 503 });
+  }
+
+  if (isSupabaseRateLimited(error)) {
+    return json({ error: TOO_MANY_ATTEMPTS }, { status: 429 });
   }
 
   if (error) {
@@ -98,11 +118,5 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 
   setUserSessionCookie(cookies, data.user);
 
-  return json(
-    {
-      access_token: data.session.access_token,
-      userId: data.user.id,
-    },
-    { status: 201 },
-  );
+  return json({ userId: data.user.id }, { status: 201 });
 };

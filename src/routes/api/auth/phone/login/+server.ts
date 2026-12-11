@@ -1,6 +1,7 @@
 /**
  * POST /api/auth/phone/login: username|phone + password session (roadmap 2.7).
- * Body: { identifier, password }
+ * Body: { identifier, password, turnstileToken? }
+ * Rate limited per IP and per account; Turnstile after repeated failures.
  */
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
@@ -12,9 +13,25 @@ import {
   ensureAuthUsernameProvisioned,
   withRegistryUserName,
 } from "$lib/server/auth";
+import {
+  AUTH_MIN_RESPONSE_MS,
+  MAX_IDENTIFIER_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  TOO_MANY_ATTEMPTS,
+  clientIp,
+  isSupabaseRateLimited,
+  withMinDuration,
+} from "$lib/server/security/rateLimit";
+import {
+  recordSignInFailure,
+  signInGate,
+  signInIpGate,
+} from "$lib/server/security/authGuard";
 
-export const POST: RequestHandler = async ({ request, cookies }) => {
-  let body: { identifier?: string; password?: string; phone?: string };
+const INVALID_LOGIN = "Invalid username or phone or password";
+
+export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
+  let body: { identifier?: string; password?: string; phone?: string; turnstileToken?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -35,49 +52,72 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
       { status: 400 },
     );
   }
-
-  let resolved;
-  try {
-    resolved = await resolvePhoneLoginEmail(identifierRaw);
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : AUTH_SERVICE_UNREACHABLE;
-    return json({ error: message }, { status: 503 });
+  if (identifierRaw.length > MAX_IDENTIFIER_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    return json({ error: INVALID_LOGIN }, { status: 401 });
   }
 
-  if (!resolved.ok) {
-    return json(
-      { error: "Invalid username or phone or password" },
-      { status: 401 },
-    );
-  }
+  const ip = clientIp(getClientAddress);
 
-  const { data, error } = await loginWithPassword(resolved.email, password);
+  return withMinDuration(AUTH_MIN_RESPONSE_MS, async () => {
+    let resolved;
+    try {
+      const ipFail = await signInIpGate("login", ip);
+      if (ipFail) return json(ipFail.body, { status: ipFail.status });
+      resolved = await resolvePhoneLoginEmail(identifierRaw);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : AUTH_SERVICE_UNREACHABLE;
+      return json({ error: message }, { status: 503 });
+    }
 
-  if (error?.message === AUTH_SERVICE_UNREACHABLE) {
-    return json({ error: AUTH_SERVICE_UNREACHABLE }, { status: 503 });
-  }
+    const accountKey = resolved.ok ? resolved.email : identifierRaw;
+    const fail = async () => {
+      let captchaRequired = false;
+      try {
+        captchaRequired = await recordSignInFailure({ scope: "login", accountKey, ip });
+      } catch (err) {
+        console.error("sign-in failure record failed:", err instanceof Error ? err.message : err);
+      }
+      return json({ error: INVALID_LOGIN, captchaRequired }, { status: 401 });
+    };
 
-  if (error || !data.session || !data.user) {
-    return json(
-      { error: "Invalid username or phone or password" },
-      { status: 401 },
-    );
-  }
+    try {
+      const gate = await signInGate({
+        scope: "login",
+        accountKey,
+        ip,
+        turnstileToken: body.turnstileToken,
+      });
+      if (gate) return json(gate.body, { status: gate.status });
+    } catch (err) {
+      console.error("sign-in gate failed:", err instanceof Error ? err.message : err);
+      return json({ error: AUTH_SERVICE_UNREACHABLE }, { status: 503 });
+    }
 
-  const meta = data.user.user_metadata || {};
-  await ensureAuthUsernameProvisioned({
-    authUserId: data.user.id,
-    userName: meta.userName || null,
+    if (!resolved.ok) {
+      return fail();
+    }
+
+    const { data, error } = await loginWithPassword(resolved.email, password);
+
+    if (error?.message === AUTH_SERVICE_UNREACHABLE) {
+      return json({ error: AUTH_SERVICE_UNREACHABLE }, { status: 503 });
+    }
+    if (isSupabaseRateLimited(error)) {
+      return json({ error: TOO_MANY_ATTEMPTS }, { status: 429 });
+    }
+    if (error || !data.session || !data.user) {
+      return fail();
+    }
+
+    const meta = data.user.user_metadata || {};
+    await ensureAuthUsernameProvisioned({
+      authUserId: data.user.id,
+      userName: meta.userName || null,
+    });
+
+    setUserSessionCookie(cookies, await withRegistryUserName(data.user));
+
+    return json({ userId: data.user.id }, { status: 200 });
   });
-
-  setUserSessionCookie(cookies, await withRegistryUserName(data.user));
-
-  return json(
-    {
-      access_token: data.session.access_token,
-      userId: data.user.id,
-    },
-    { status: 200 },
-  );
 };

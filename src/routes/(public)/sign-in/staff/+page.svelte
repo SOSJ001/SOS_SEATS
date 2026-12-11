@@ -12,11 +12,25 @@
   import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
   import AuthChangeRoleLink from "$lib/components/auth/AuthChangeRoleLink.svelte";
   import StaffAuthCallout from "$lib/components/auth/StaffAuthCallout.svelte";
+  import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
+  import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
 
   let identifier = "";
   let password = "";
   let errorMessage = null;
   let loading = false;
+  /** Set by the server after repeated failures on this account. */
+  let captchaRequired = false;
+  let turnstileToken = "";
+  let mobileWidget;
+  let desktopWidget;
+
+  $: waitingForCheck = captchaRequired && turnstileOn() && !turnstileToken;
+
+  function resetTurnstile() {
+    mobileWidget?.reset();
+    desktopWidget?.reset();
+  }
 
   $: next = $page.url.searchParams.get("next");
 
@@ -27,10 +41,12 @@
       const res = await fetch("/api/auth/staff/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify({ identifier, password, turnstileToken }),
       });
       const body = await res.json().catch(() => ({}));
+      resetTurnstile();
       if (!res.ok) {
+        if (body.captchaRequired) captchaRequired = true;
         errorMessage = body.error || "Sign in failed";
         loading = false;
         return;
@@ -38,6 +54,7 @@
       await invalidateAll();
       goto(safeNext(next, "staff"));
     } catch {
+      resetTurnstile();
       errorMessage = "Something went wrong. Please try again.";
       loading = false;
     }
@@ -87,11 +104,20 @@
         />
       </div>
 
+      {#if captchaRequired}
+        <TurnstileWidget
+          bind:this={mobileWidget}
+          bind:token={turnstileToken}
+          action="staff_login"
+          media={MOBILE_MEDIA}
+        />
+      {/if}
+
       {#if errorMessage}
         <StaffAuthCallout tone="error">{errorMessage}</StaffAuthCallout>
       {/if}
 
-      <AuthPrimaryButton size="mobile" disabled={loading}>
+      <AuthPrimaryButton size="mobile" disabled={loading || waitingForCheck}>
         {loading ? "Signing in..." : "Sign In"}
       </AuthPrimaryButton>
 
@@ -171,10 +197,18 @@
         leadingIcon="lock"
         showPasswordToggle={true}
       />
+      {#if captchaRequired}
+        <TurnstileWidget
+          bind:this={desktopWidget}
+          bind:token={turnstileToken}
+          action="staff_login"
+          media={DESKTOP_MEDIA}
+        />
+      {/if}
       {#if errorMessage}
         <StaffAuthCallout tone="error">{errorMessage}</StaffAuthCallout>
       {/if}
-      <AuthPrimaryButton disabled={loading}>
+      <AuthPrimaryButton disabled={loading || waitingForCheck}>
         {loading ? "Signing in..." : "Sign In"}
       </AuthPrimaryButton>
     </form>

@@ -16,6 +16,8 @@ export type ResolvedSession = {
   linkedWalletAddress: string | null;
 };
 
+const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
 function emptySession(): ResolvedSession {
   return {
     userId: null,
@@ -84,10 +86,11 @@ export async function resolveSession(
     });
   }
 
+  // Bearer only for API calls, and only JWT-shaped values reach Supabase Auth.
   const authHeader = event.request.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
+  if (event.url.pathname.startsWith("/api/") && authHeader?.startsWith("Bearer ")) {
     const token = authHeader.slice("Bearer ".length).trim();
-    if (token) {
+    if (JWT_SHAPE.test(token)) {
       const bearer = await resolveBearerSession(token);
       if (bearer) return bearer;
     }

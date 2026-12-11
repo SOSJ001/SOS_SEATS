@@ -48,6 +48,7 @@ export {
   resolveResetTarget,
   pruneResetTokens,
   isResetRateLimited,
+  resetEmailAllowed,
   createResetToken,
   confirmPasswordReset,
   handleTelegramStart,
