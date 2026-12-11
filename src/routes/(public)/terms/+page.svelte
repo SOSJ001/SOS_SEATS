@@ -1,5 +1,6 @@
 <script>
   import LegalPage from "$lib/components/legal/LegalPage.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import LegalSection from "$lib/components/legal/LegalSection.svelte";
   import { LEGAL } from "$lib/legal/legalConfig.js";
   import {
@@ -38,6 +39,8 @@
 
   const n = (/** @type {string} */ id) => sections.findIndex((s) => s.id === id) + 1;
 </script>
+
+<ShareMeta title="Terms" description="The terms for using SOS SEATS." />
 
 <LegalPage
   title="Terms of Service"

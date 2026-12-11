@@ -15,6 +15,8 @@
   import EventRelatedSection from "$lib/components/public/EventRelatedSection.svelte";
   import Calendar from "lucide-svelte/icons/calendar";
   import MapPin from "lucide-svelte/icons/map-pin";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { PLATFORM_SHARE } from "$lib/share/meta.js";
 
   const MM_CHECKOUT_KEY = "sos_mm_checkout";
   const FREE_CLAIM_KEY = "sos_free_claim";
@@ -25,6 +27,7 @@
   $: event = data?.event || null;
   $: ticketTypes = data?.ticketTypes || event?.ticket_types || [];
   $: relatedEvents = data?.relatedEvents || [];
+  $: share = data?.share || PLATFORM_SHARE;
 
   let selectedTickets = {};
 
@@ -204,9 +207,7 @@
   }
 </script>
 
-<svelte:head>
-  <title>{event?.name ? `${event.name} · SOS SEATS` : "Event · SOS SEATS"}</title>
-</svelte:head>
+<ShareMeta title={share.title} description={share.description} image={share.image} />
 
 {#if !event}
   <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-5 py-16 text-center">

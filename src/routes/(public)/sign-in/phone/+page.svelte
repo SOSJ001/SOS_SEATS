@@ -11,6 +11,8 @@
   import AuthChangeRoleLink from "$lib/components/auth/AuthChangeRoleLink.svelte";
   import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
   import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { SIGN_IN_SHARE } from "$lib/share/meta.js";
 
   let identifier = "";
   let password = "";
@@ -59,6 +61,8 @@
     }
   }
 </script>
+
+<ShareMeta title={SIGN_IN_SHARE.title} description={SIGN_IN_SHARE.description} />
 
 <!-- Mobile phone sign-in (HI-FI 4:369) -->
 <div class="flex min-h-screen flex-col bg-paper-cream text-ink lg:hidden">

@@ -16,6 +16,7 @@
     formatWithdrawalMonimeFeePercent,
     isBookingFeeFlat,
   } from "$lib/fees";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
 
   export let data;
 
@@ -78,9 +79,10 @@
   const h2 = "m-0 font-display font-bold text-[22px] md:text-[clamp(28px,4vw,36px)] text-ink";
 </script>
 
-<svelte:head>
-  <title>SOS SEATS - Event Ticketing Platform</title>
-</svelte:head>
+<ShareMeta
+  title="SOS SEATS"
+  description="Buy tickets for events in Sierra Leone. Pay with Orange Money or Afrimoney."
+/>
 
 <!-- Hero (Figma 55:16 desktop / 4:19 mobile) -->
 <section

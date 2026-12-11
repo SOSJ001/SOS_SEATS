@@ -10,6 +10,7 @@
   import { onMount } from "svelte";
   import { loadPublicEvents } from "$lib/supabase.js";
   import { EVENT_CATEGORIES } from "$lib/eventCategories";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
 
   export let data;
 
@@ -180,9 +181,10 @@
   }
 </script>
 
-<svelte:head>
-  <title>Marketplace - SOS SEATS</title>
-</svelte:head>
+<ShareMeta
+  title="Marketplace"
+  description="Browse live events and buy tickets on SOS SEATS."
+/>
 
 <div class="bg-paper-cream font-public text-ink">
   <section class="bg-paper pt-4 px-5 pb-0 md:pt-14 md:px-20 md:pb-8">

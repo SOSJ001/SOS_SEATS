@@ -12,6 +12,8 @@
   import AuthPanelDecor from "$lib/components/auth/AuthPanelDecor.svelte";
   import CheckoutEventHero from "$lib/components/checkout/CheckoutEventHero.svelte";
   import FreeClaimCard from "$lib/components/public/FreeClaimCard.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { STEP_SHARE } from "$lib/share/meta.js";
 
   const STORAGE_KEY = "sos_free_claim";
 
@@ -149,13 +151,7 @@
   }
 </script>
 
-<svelte:head>
-  <title
-    >{event?.name
-      ? `Claim · ${event.name} · SOS SEATS`
-      : "Claim Ticket · SOS SEATS"}</title
-  >
-</svelte:head>
+<ShareMeta title={STEP_SHARE.claim.title} description={STEP_SHARE.claim.description} />
 
 {#if !event}
   <div class="flex min-h-screen items-center justify-center bg-paper p-8">

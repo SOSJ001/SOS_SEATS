@@ -4,6 +4,7 @@
    * How to buy — desktop HI-FI 1664:5378 / mobile 1663:5333.
    */
   import HowToBuyStep from "$lib/components/public/HowToBuyStep.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import { sessionFromDb } from "$lib/store";
   import { signInHref } from "$lib/auth/postAuthRedirect.js";
 
@@ -67,13 +68,10 @@
   ];
 </script>
 
-<svelte:head>
-  <title>How to buy · SOS SEATS</title>
-  <meta
-    name="description"
-    content="Buy SOS SEATS tickets with Orange Money or Afrimoney in a few steps."
-  />
-</svelte:head>
+<ShareMeta
+  title="How to buy"
+  description="Buy SOS SEATS tickets with Orange Money or Afrimoney in a few steps."
+/>
 
 <main class="w-full px-5 py-8 md:px-20 md:py-12">
   <div class="mx-auto flex w-full max-w-[880px] flex-col">

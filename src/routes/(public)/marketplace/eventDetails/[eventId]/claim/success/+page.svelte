@@ -4,6 +4,8 @@
    * Free claim success — Figma desktop 1161:1993 / mobile 1176:2090.
    */
   import FreeClaimSuccessLayout from "$lib/components/public/FreeClaimSuccessLayout.svelte";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { STEP_SHARE } from "$lib/share/meta.js";
   import { formatHeroDateTime } from "$lib/utils/formatHeroDateTime.js";
 
   export let data;
@@ -19,13 +21,10 @@
     : "/marketplace";
 </script>
 
-<svelte:head>
-  <title
-    >{event?.name
-      ? `Ticket Claimed · ${event.name} · SOS SEATS`
-      : "Ticket Claimed · SOS SEATS"}</title
-  >
-</svelte:head>
+<ShareMeta
+  title={STEP_SHARE.ticketClaimed.title}
+  description={STEP_SHARE.ticketClaimed.description}
+/>
 
 {#if !event || !order}
   <div class="flex h-full min-h-0 items-center justify-center bg-paper p-8">

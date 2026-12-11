@@ -14,6 +14,8 @@
   import StaffAuthCallout from "$lib/components/auth/StaffAuthCallout.svelte";
   import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
   import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
+  import ShareMeta from "$lib/components/share/ShareMeta.svelte";
+  import { SIGN_IN_SHARE } from "$lib/share/meta.js";
 
   let identifier = "";
   let password = "";
@@ -61,9 +63,7 @@
   }
 </script>
 
-<svelte:head>
-  <title>Staff Sign In | SOS SEATS</title>
-</svelte:head>
+<ShareMeta title={SIGN_IN_SHARE.title} description={SIGN_IN_SHARE.description} />
 
 <!-- Mobile (HI-FI 36:1001) -->
 <div class="flex min-h-screen flex-col justify-between bg-white text-ink lg:hidden">

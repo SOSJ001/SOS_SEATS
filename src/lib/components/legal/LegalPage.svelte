@@ -14,10 +14,6 @@
   const missing = import.meta.env.DEV ? unfilledLegalKeys() : [];
 </script>
 
-<svelte:head>
-  <title>{title} · SOS SEATS</title>
-</svelte:head>
-
 <div class="mx-auto w-full max-w-[760px] px-5 py-8 lg:py-12">
   {#if missing.length}
     <div
