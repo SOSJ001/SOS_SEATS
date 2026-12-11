@@ -9,6 +9,7 @@
   import AuthPanelShell from "$lib/components/auth/AuthPanelShell.svelte";
   import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
   import { authSearchParams, safeNext } from "$lib/auth/postAuthRedirect.js";
+  import { countryByCode, DEFAULT_COUNTRY } from "$lib/auth/countries";
   import LegalConsentNote from "$lib/components/legal/LegalConsentNote.svelte";
   import TurnstileWidget from "$lib/components/auth/TurnstileWidget.svelte";
   import { turnstileOn, MOBILE_MEDIA, DESKTOP_MEDIA } from "$lib/auth/turnstile.js";
@@ -18,6 +19,8 @@
   let userName = "";
   let phone = "";
   let password = "";
+  let country = countryByCode($page.url.searchParams.get("country")) || DEFAULT_COUNTRY;
+  let dialOpen = false;
   let errorMessage = null;
   let loading = false;
   let turnstileToken = "";
@@ -42,7 +45,7 @@
       const res = await fetch("/api/auth/phone/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, password, userName, turnstileToken }),
+        body: JSON.stringify({ phone, password, userName, dial: country.dial, turnstileToken }),
       });
       const body = await res.json().catch(() => ({}));
       resetTurnstile();
@@ -97,7 +100,17 @@
       <AuthPhoneField
         id="phone-sign-up-phone-mobile"
         bind:value={phone}
+        label="Phone number"
+        placeholder={country.placeholder}
+        {country}
+        open={dialOpen}
         variant="mobile"
+        on:toggle={() => (dialOpen = !dialOpen)}
+        on:close={() => (dialOpen = false)}
+        on:select={(event) => {
+          country = event.detail;
+          dialOpen = false;
+        }}
       />
       <AuthTextField
         id="phone-sign-up-password-mobile"
@@ -178,8 +191,17 @@
       <AuthPhoneField
         id="phone-sign-up-phone"
         bind:value={phone}
-        placeholder="76 123456"
+        label="Phone number"
+        placeholder={country.placeholder}
+        {country}
+        open={dialOpen}
         showLeadingIcon={true}
+        on:toggle={() => (dialOpen = !dialOpen)}
+        on:close={() => (dialOpen = false)}
+        on:select={(event) => {
+          country = event.detail;
+          dialOpen = false;
+        }}
       />
       <AuthTextField
         id="phone-sign-up-password"

@@ -5,6 +5,8 @@
 import { getAnonSupabase } from "./anon";
 import { AUTH_SERVICE_UNREACHABLE } from "./password";
 
+export { normalizeAuthPhone } from "$lib/auth/normalizeAuthPhone";
+
 export const PHONE_SYNTHETIC_DOMAIN = "phone.sosseats.internal";
 
 const E164_SL = /^\+232\d{8}$/;

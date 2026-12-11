@@ -6,9 +6,10 @@
    */
   import { page } from "$app/stores";
   import { authSearchParams, signInHref } from "$lib/auth/postAuthRedirect.js";
-  import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
+  import { DEFAULT_COUNTRY } from "$lib/auth/countries";
   import AuthHeroPanel from "$lib/components/auth/AuthHeroPanel.svelte";
   import AuthPanelShell from "$lib/components/auth/AuthPanelShell.svelte";
+  import MobileHeroHeader from "$lib/components/auth/MobileHeroHeader.svelte";
   import RoleCard from "$lib/components/auth/RoleCard.svelte";
   import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import { SIGN_IN_SHARE } from "$lib/share/meta.js";
@@ -21,24 +22,21 @@
 
 <ShareMeta title={SIGN_IN_SHARE.title} description={SIGN_IN_SHARE.description} />
 
-<!-- Mobile role-selector (HI-FI 261:60) -->
-<div class="flex min-h-screen flex-col bg-white text-ink lg:hidden">
-  <div class="flex flex-col">
-    <header
-      class="flex w-full flex-col items-start gap-5 bg-gradient-to-b from-[#fff7ed] to-paper-cream p-6"
-    >
-      <AuthMobileTopRow />
-      <div class="flex w-full flex-col items-start gap-2">
-        <h1 class="m-0 w-full text-[28px] font-extrabold leading-none text-ink">
-          Welcome to SOS SEATS
-        </h1>
-        <p class="m-0 w-full text-sm font-normal leading-normal text-ink-secondary">
-          Choose how you want to sign in
-        </p>
-      </div>
-    </header>
+<div class="flex min-h-screen flex-col bg-paper-cream text-ink lg:hidden">
+  <MobileHeroHeader country={DEFAULT_COUNTRY} showRegion={false} />
+  <div
+    class="relative z-20 -mt-5 flex flex-1 flex-col gap-4 rounded-t-[28px] bg-white px-6 pt-7 shadow-[0_-8px_30px_rgba(15,23,42,0.12)] pb-[max(2rem,env(safe-area-inset-bottom))]"
+  >
+    <div class="flex w-full flex-col items-start gap-2">
+      <h1 class="m-0 w-full font-display text-[length:var(--auth-title-size)] font-extrabold leading-[1.1] text-ink">
+        Welcome to SOS SEATS
+      </h1>
+      <p class="m-0 w-full text-sm leading-normal text-ink-secondary">
+        Choose how you want to sign in
+      </p>
+    </div>
 
-    <div class="flex w-full flex-col gap-4 px-6 pb-6">
+    <div class="flex w-full flex-col gap-4">
       <RoleCard
         role="attendee"
         href={attendeeHref}
@@ -95,7 +93,7 @@
 
   <AuthPanelShell>
     <div class="flex w-full flex-col items-center gap-[var(--auth-field-gap)] text-center">
-      <h1 class="m-0 w-full text-[length:var(--auth-title-size)] font-extrabold text-ink">
+      <h1 class="m-0 w-full font-display text-[length:var(--auth-title-size)] font-extrabold leading-[1.1] text-ink">
         Welcome to SOS SEATS
       </h1>
       <p class="m-0 w-full text-sm font-normal text-ink-secondary">

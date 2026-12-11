@@ -1,6 +1,7 @@
 <script>
   // @ts-nocheck
   import Mail from "lucide-svelte/icons/mail";
+  import Phone from "lucide-svelte/icons/phone";
   import Lock from "lucide-svelte/icons/lock";
   import Eye from "lucide-svelte/icons/eye";
   import EyeOff from "lucide-svelte/icons/eye-off";
@@ -31,19 +32,29 @@
 </script>
 
 <div class="flex w-full flex-col {isMobile ? 'gap-2' : 'gap-[var(--auth-field-gap)]'}">
-  <label
-    for={id}
-    class={isMobile
-      ? "text-[11px] font-bold uppercase text-ink-secondary"
-      : "text-sm font-semibold text-ink"}>{label}</label
-  >
+  <div class="flex w-full items-center justify-between gap-2">
+    <label
+      for={id}
+      class="min-w-0 {isMobile
+        ? 'text-[11px] font-bold uppercase text-ink-secondary'
+        : 'text-sm font-semibold text-ink'}">{label}</label
+    >
+    <slot name="aside" />
+  </div>
   <div
-    class="flex items-center border border-paper-border bg-white {isMobile
+    class="flex items-center border border-paper-border bg-white transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10 {isMobile
       ? 'h-[52px] gap-3 rounded-xl px-4'
       : 'h-[var(--auth-input-h)] gap-2 rounded-[var(--auth-input-radius)] px-3.5'}"
   >
     {#if useLeadingIcon && leadingIcon === "mail"}
       <Mail
+        class="shrink-0 text-ink-muted"
+        size={16}
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+    {:else if useLeadingIcon && leadingIcon === "phone"}
+      <Phone
         class="shrink-0 text-ink-muted"
         size={16}
         strokeWidth={1.75}
