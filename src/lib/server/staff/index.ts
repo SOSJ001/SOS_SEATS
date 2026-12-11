@@ -6,8 +6,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { getServerSupabase } from "$lib/server/db";
+import { AUTH_COUNTRIES, type AuthCountry } from "$lib/auth/countries";
 import {
-  normalizeSlPhone,
+  normalizeAuthPhone,
   staffAuthEmail,
   isStaffSyntheticEmail,
   isPhoneSyntheticEmail,
@@ -33,7 +34,7 @@ const GENERIC_ERROR = "Something went wrong. Try again.";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type StaffField = "contact" | "password" | "events";
+export type StaffField = "contact" | "password" | "events" | "label";
 
 export type StaffFail = {
   ok: false;
@@ -59,6 +60,7 @@ export type StaffMember = {
   id: string;
   type: "email" | "phone";
   contact: string;
+  label: string | null;
   createdAt: string;
   events: StaffEvent[];
 };
@@ -102,7 +104,49 @@ function cleanEventIds(eventIds: unknown): string[] | StaffFail {
   return [...new Set(list.map((id) => id.toLowerCase()))];
 }
 
-/** "@" means email; anything else must be a Sierra Leone phone number. */
+const STAFF_PHONE_CODES = new Set(["SL", "NG", "GH", "UK"]);
+const STAFF_PHONE_MESSAGE = "Use a Sierra Leone, Nigeria, Ghana, or UK number.";
+const LABEL_MAX = 80;
+
+function nationalFits(country: AuthCountry, national: string): boolean {
+  const n = national.length;
+  if (Array.isArray(country.national)) {
+    return n >= country.national[0] && n <= country.national[1];
+  }
+  return n === country.national;
+}
+
+/** Longest dial first, so +234 is not read as another code. */
+function staffCountryForE164(e164: string): AuthCountry | null {
+  const digits = e164.startsWith("+") ? e164.slice(1) : e164;
+  const countries = AUTH_COUNTRIES.filter((country) => STAFF_PHONE_CODES.has(country.code)).sort(
+    (a, b) => b.dialDigits.length - a.dialDigits.length
+  );
+  for (const country of countries) {
+    if (!digits.startsWith(country.dialDigits)) continue;
+    const national = digits.slice(country.dialDigits.length);
+    if (nationalFits(country, national)) return country;
+  }
+  return null;
+}
+
+/**
+ * Optional gate label. Empty clears it. Missing is empty when `allowEmpty` is set.
+ */
+function cleanLabel(value: unknown, allowEmpty = true): string | StaffFail {
+  if (value == null || value === "") return allowEmpty ? "" : fail(400, "Enter a label", "label");
+  if (typeof value !== "string") {
+    return fail(400, `Label must be ${LABEL_MAX} characters or less`, "label");
+  }
+  const label = value.trim().replace(/\s+/g, " ");
+  if (!label) return allowEmpty ? "" : fail(400, "Enter a label", "label");
+  if (label.length > LABEL_MAX) {
+    return fail(400, `Label must be ${LABEL_MAX} characters or less`, "label");
+  }
+  return label;
+}
+
+/** "@" means email. A phone must be Sierra Leone, Nigeria, Ghana, or the UK. */
 export function normalizeStaffContact(value: unknown): StaffResult<{ contact: StaffContact }> {
   const raw = typeof value === "string" ? value.trim() : "";
   if (!raw) return fail(400, "Enter an email or phone number", "contact");
@@ -119,8 +163,14 @@ export function normalizeStaffContact(value: unknown): StaffResult<{ contact: St
     return { ok: true, contact: { type: "email", email, display: email } };
   }
 
-  const phone = normalizeSlPhone(raw);
-  if (!phone.ok) return fail(400, phone.error, "contact");
+  const phone = normalizeAuthPhone(raw);
+  if (!phone.ok) {
+    if (!phone.phone) return fail(400, "Enter a valid email or phone number", "contact");
+    return fail(400, phone.error, "contact");
+  }
+  if (!staffCountryForE164(phone.e164)) {
+    return fail(400, STAFF_PHONE_MESSAGE, "contact");
+  }
   return { ok: true, contact: { type: "phone", phone: phone.e164, display: phone.e164 } };
 }
 
@@ -209,11 +259,25 @@ async function banAuthUser(authUserId: string) {
   if (error) console.error("door staff ban failed:", error.message);
 }
 
+async function writeStaffLabel(staffId: string, label: string): Promise<boolean> {
+  const db = getServerSupabase();
+  const { error } = await db
+    .from("door_staff")
+    .update({ label: label || null })
+    .eq("id", staffId);
+  if (error) {
+    console.error("door staff label:", error.message);
+    return false;
+  }
+  return true;
+}
+
 export async function inviteStaff(input: {
   organizerId: string;
   contact: unknown;
   password: unknown;
   eventIds: unknown;
+  label?: unknown;
 }): Promise<
   StaffResult<{
     staffId: string;
@@ -221,6 +285,7 @@ export async function inviteStaff(input: {
     added: number;
     contact: string;
     events: StaffEvent[];
+    labelWarning?: string;
   }>
 > {
   const { organizerId } = input;
@@ -236,18 +301,29 @@ export async function inviteStaff(input: {
   const ids = cleanEventIds(input.eventIds);
   if (!Array.isArray(ids)) return ids;
 
+  const label = cleanLabel(input.label, true);
+  if (typeof label !== "string") return label;
+
   try {
     const events = await pickEligible(organizerId, ids);
     if (!Array.isArray(events)) return events;
 
-    const addToExisting = async (staffId: string) => ({
-      ok: true as const,
-      staffId,
-      alreadyStaff: true,
-      added: await addAssignments(staffId, ids),
-      contact: contact.display,
-      events,
-    });
+    const addToExisting = async (staffId: string) => {
+      const added = await addAssignments(staffId, ids);
+      let labelWarning: string | undefined;
+      if (label && !(await writeStaffLabel(staffId, label))) {
+        labelWarning = "Staff was updated, but the gate label was not saved.";
+      }
+      return {
+        ok: true as const,
+        staffId,
+        alreadyStaff: true,
+        added,
+        contact: contact.display,
+        events,
+        ...(labelWarning ? { labelWarning } : {}),
+      };
+    };
 
     const existing = await findActiveByContact(contact);
     if (existing?.organizer_user_id === organizerId) {
@@ -296,6 +372,11 @@ export async function inviteStaff(input: {
       await banAuthUser(replaced);
     }
 
+    let labelWarning: string | undefined;
+    if (label && !(await writeStaffLabel(staffId, label))) {
+      labelWarning = "The account was created, but the gate label was not saved.";
+    }
+
     return {
       ok: true,
       staffId,
@@ -303,6 +384,7 @@ export async function inviteStaff(input: {
       added: ids.length,
       contact: contact.display,
       events,
+      ...(labelWarning ? { labelWarning } : {}),
     };
   } catch (err) {
     return serverFail("invite", err);
@@ -315,7 +397,7 @@ export async function listOrganizerStaff(organizerId: string): Promise<StaffMemb
   const { data, error } = await db
     .from("door_staff")
     .select(
-      "id, login_type, login_email, login_phone, created_at, door_staff_events(event_id, events(id, name, date))"
+      "id, login_type, login_email, login_phone, label, created_at, door_staff_events(event_id, events(id, name, date))"
     )
     .eq("organizer_user_id", organizerId)
     .is("revoked_at", null)
@@ -339,6 +421,7 @@ export async function listOrganizerStaff(organizerId: string): Promise<StaffMemb
       id: row.id,
       type: row.login_type,
       contact: row.login_type === "email" ? row.login_email : row.login_phone,
+      label: row.label || null,
       createdAt: row.created_at,
       events,
     };
@@ -411,6 +494,24 @@ export async function revokeStaff(
     return { ok: true };
   } catch (err) {
     return serverFail("revoke", err);
+  }
+}
+
+export async function setStaffLabel(
+  organizerId: string,
+  staffId: unknown,
+  labelInput: unknown
+): Promise<StaffResult<{}>> {
+  const label = cleanLabel(labelInput, true);
+  if (typeof label !== "string") return label;
+
+  try {
+    const staff = await findOwnedStaff(organizerId, staffId);
+    if (!staff) return fail(404, "Staff member not found");
+    if (!(await writeStaffLabel(staff.id, label))) return fail(500, GENERIC_ERROR);
+    return { ok: true };
+  } catch (err) {
+    return serverFail("label", err);
   }
 }
 

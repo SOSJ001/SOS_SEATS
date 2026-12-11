@@ -1,84 +1,155 @@
 <script>
   // @ts-nocheck
   /**
-   * Invite Staff (roadmap 7.3 / FR-42). HI-FI 55:2052 desktop, 36:738 mobile.
-   * The OrganiserShell draws the sidebar and topbar.
+   * Invite Staff. The organiser shell draws the sidebar and the top bars.
    */
   import { invalidateAll } from "$app/navigation";
-  import StaffInviteForm from "$lib/components/staff/StaffInviteForm.svelte";
-  import StaffList from "$lib/components/staff/StaffList.svelte";
+  import CreateStaffCard from "$lib/components/staff/CreateStaffCard.svelte";
+  import EditStaffModal from "$lib/components/staff/EditStaffModal.svelte";
+  import StaffCredentialHandoff from "$lib/components/staff/StaffCredentialHandoff.svelte";
   import StaffNotice from "$lib/components/staff/StaffNotice.svelte";
-  import StaffEditDialog from "$lib/components/staff/StaffEditDialog.svelte";
-  import StaffRevokeDialog from "$lib/components/staff/StaffRevokeDialog.svelte";
+  import StaffRosterPanel from "$lib/components/staff/StaffRosterPanel.svelte";
 
   export let data;
 
   $: staff = data.staff || [];
   $: eligibleEvents = data.eligibleEvents || [];
 
+  /** @type {"staff" | "invite"} */
+  let mobileTab = "staff";
+  let formKey = 0;
+  /** @type {{ contact: string, password: string, label: string } | null} */
+  let handoff = null;
+  /** @type {{ tone: "error" | "success", text: string } | null} */
+  let inviteNotice = null;
   /** @type {string | null} */
   let editingId = null;
-  $: editing = staff.find((s) => s.id === editingId) || null;
 
-  /** @type {string | null} */
-  let revokingId = null;
-  $: revoking = staff.find((s) => s.id === revokingId) || null;
+  $: editing = staff.find((member) => member.id === editingId) || null;
 
-  function onRevoked(e) {
-    revokingId = null;
-    if (highlightId === e.detail.id) highlightId = null;
-    invalidateAll();
+  function createAnother() {
+    handoff = null;
+    inviteNotice = null;
+    formKey += 1;
+    mobileTab = "invite";
   }
 
-  /** @type {string | null} */
-  let highlightId = null;
-  /** Mobile 1540:4891 shows only the success view; desktop keeps the list. */
-  let showingSuccess = false;
-
-  const card =
-    "w-full lg:rounded-2xl lg:border lg:border-paper-border lg:bg-white lg:p-4 lg:shadow-[0px_4px_6px_rgba(0,0,0,0.04)]";
+  function onResult(event) {
+    const detail = event.detail;
+    invalidateAll();
+    if (detail.alreadyStaff) {
+      handoff = null;
+      inviteNotice = { tone: "success", text: detail.message };
+      mobileTab = "invite";
+      return;
+    }
+    handoff = {
+      contact: detail.contact,
+      password: detail.password,
+      label: detail.label || "",
+    };
+    inviteNotice = detail.labelWarning
+      ? { tone: "error", text: detail.labelWarning }
+      : null;
+    mobileTab = "staff";
+  }
 </script>
 
 <svelte:head>
   <title>Invite Staff | SOS SEATS</title>
 </svelte:head>
 
-<div class="mx-auto flex w-full max-w-[1200px] flex-col gap-5">
+<div class="mx-auto flex w-full max-w-[1120px] flex-col gap-4 pb-6">
   {#if data.loadError}
     <StaffNotice tone="error">
       Couldn't load your staff and events. Refresh the page to try again.
     </StaffNotice>
   {/if}
 
-  <div class="grid w-full grid-cols-1 items-start gap-6 pb-6 lg:grid-cols-2 lg:gap-5">
-    <div class={card}>
-      <StaffInviteForm
-        {eligibleEvents}
-        bind:showingSuccess
-        on:invited={() => invalidateAll()}
-        on:highlight={(e) => (highlightId = e.detail)}
-      />
+  <div
+    class="relative grid w-full grid-cols-2 rounded-[12px] border border-paper-border bg-paper-cream p-1 lg:hidden"
+    role="tablist"
+  >
+    <span
+      class="pointer-events-none absolute bottom-1 left-1 top-1 w-[calc(50%-4px)] rounded-[9px] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-transform duration-200 ease-out {mobileTab === 'invite'
+        ? 'translate-x-full'
+        : ''}"
+      aria-hidden="true"
+    ></span>
+    <button
+      type="button"
+      role="tab"
+      class="relative z-10 px-2 py-2 text-sm font-bold {mobileTab === 'staff' ? 'text-ink' : 'text-ink-secondary'}"
+      aria-selected={mobileTab === "staff"}
+      on:click={() => (mobileTab = "staff")}
+    >
+      Active Staff <span class={mobileTab === "staff" ? "text-brand" : ""}>({staff.length})</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="relative z-10 px-2 py-2 text-sm font-bold {mobileTab === 'invite' ? 'text-ink' : 'text-ink-secondary'}"
+      aria-selected={mobileTab === "invite"}
+      on:click={() => (mobileTab = "invite")}
+    >
+      + Invite Staff
+    </button>
+  </div>
+
+  <div class="grid w-full grid-cols-1 items-start gap-6 lg:grid-cols-12">
+    <div class="flex-col gap-4 lg:col-span-7 {mobileTab === 'staff' ? 'flex' : 'hidden lg:flex'}">
+        {#if handoff}
+          <div class="lg:hidden">
+            <StaffCredentialHandoff
+              contact={handoff.contact}
+              password={handoff.password}
+              label={handoff.label}
+              on:again={createAnother}
+            />
+          </div>
+        {/if}
+        {#if inviteNotice && handoff}
+          <div class="lg:hidden">
+            <StaffNotice tone={inviteNotice.tone}>{inviteNotice.text}</StaffNotice>
+          </div>
+        {/if}
+        <StaffRosterPanel
+          {staff}
+          {eligibleEvents}
+          on:edit={(event) => (editingId = event.detail.id)}
+          on:revoked={() => {
+            editingId = null;
+            invalidateAll();
+          }}
+        />
     </div>
-    <div class="{card} pt-2 lg:block lg:pt-4 {showingSuccess ? 'hidden' : ''}">
-      <StaffList
-        {staff}
-        {highlightId}
-        on:edit={(e) => (editingId = e.detail.id)}
-        on:revoke={(e) => (revokingId = e.detail.id)}
-      />
+
+    <div class="flex-col gap-4 lg:sticky lg:top-6 lg:col-span-5 {mobileTab === 'invite' ? 'flex' : 'hidden lg:flex'}">
+        {#if handoff}
+          <div class="hidden lg:block">
+            <StaffCredentialHandoff
+              contact={handoff.contact}
+              password={handoff.password}
+              label={handoff.label}
+              on:again={createAnother}
+            />
+          </div>
+        {/if}
+        {#key formKey}
+          <CreateStaffCard
+            {eligibleEvents}
+            notice={inviteNotice}
+            on:notice={(event) => (inviteNotice = event.detail)}
+            on:result={onResult}
+          />
+        {/key}
     </div>
   </div>
 </div>
 
-<StaffEditDialog
+<EditStaffModal
   staff={editing}
   {eligibleEvents}
   on:close={() => (editingId = null)}
   on:changed={() => invalidateAll()}
-  on:revoke={(e) => {
-    editingId = null;
-    revokingId = e.detail.id;
-  }}
 />
-
-<StaffRevokeDialog staff={revoking} on:close={() => (revokingId = null)} on:revoked={onRevoked} />
