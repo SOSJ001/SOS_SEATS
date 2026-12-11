@@ -140,7 +140,7 @@ MONIME_WEBHOOK_SECRET=
 
 # Password reset email (Resend)
 RESEND_API_KEY=
-RESEND_FROM="SOS SEATS <no-reply@sosseats.app>"
+RESEND_FROM="SOS SEATS <no-reply@yourdomain.com>"
 
 # Password reset for phone accounts (Telegram bot from BotFather)
 TELEGRAM_BOT_TOKEN=
