@@ -1,6 +1,7 @@
 /**
  * Turn a typed phone into E.164 for the listed auth countries.
- * A letter is not a phone. Wallet and staff flows keep normalizeSlPhone.
+ * A letter is not a phone. Wallet and payout flows keep normalizeSlPhone.
+ * Door staff uses this too, then keeps only Sierra Leone, Nigeria, Ghana, and the UK.
  */
 import {
   AUTH_COUNTRIES,

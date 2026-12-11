@@ -19,6 +19,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     contact: body.contact,
     password: body.password,
     eventIds: body.eventIds,
+    label: body.label,
   });
   return staffResponse(result, result.ok && !result.alreadyStaff ? 201 : 200);
 };

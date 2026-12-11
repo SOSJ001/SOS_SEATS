@@ -8,6 +8,8 @@
 
   /** Selected country from `AUTH_COUNTRIES`. */
   export let country;
+  /** Defaults to every auth country. Staff passes a shorter list. */
+  export let countries = AUTH_COUNTRIES;
   export let open = false;
   /** `"bar"` header, `"pill"` on the photo, `"chip"` in a form, `"field"` flush in the phone input. */
   export let variant = "bar";
@@ -81,7 +83,7 @@
       in:fly={{ y: -6, duration: 150 }}
       out:fade={{ duration: 120 }}
     >
-      {#each AUTH_COUNTRIES as item (item.code)}
+      {#each countries as item (item.code)}
         <li>
           <button
             type="button"
