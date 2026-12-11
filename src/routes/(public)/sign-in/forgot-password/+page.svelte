@@ -182,7 +182,7 @@
         <ResetChannelButton
           icon={Send}
           title="Verify with Telegram"
-          description="Free and instant for phone accounts. Your Telegram must use the same number."
+          description="For phone accounts. Your Telegram must use the same number."
           loading={pendingChannel === "telegram"}
           disabled={!!pendingChannel}
           on:click={() => requestReset("telegram")}
