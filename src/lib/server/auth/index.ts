@@ -41,3 +41,16 @@ export {
   cookieOptions,
 } from "./cookies";
 export { safeNextPath } from "./safeNext";
+export {
+  RESET_MIN_PASSWORD,
+  sha256,
+  resetIdentifierKey,
+  resolveResetTarget,
+  pruneResetTokens,
+  isResetRateLimited,
+  createResetToken,
+  confirmPasswordReset,
+  handleTelegramStart,
+  handleTelegramContact,
+  type ResetChannel,
+} from "./passwordReset";

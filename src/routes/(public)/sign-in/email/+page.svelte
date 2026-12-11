@@ -82,6 +82,12 @@
         showPasswordToggle={true}
         variant="mobile"
       />
+      <a
+        href="/sign-in/forgot-password{authQuery}"
+        class="-mt-1 self-end text-[13px] font-bold text-brand hover:underline"
+      >
+        Forgot password?
+      </a>
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>
       {/if}
@@ -161,6 +167,12 @@
         leadingIcon="lock"
         showPasswordToggle={true}
       />
+      <a
+        href="/sign-in/forgot-password{authQuery}"
+        class="-mt-1 self-end text-[13px] font-bold text-brand hover:underline"
+      >
+        Forgot password?
+      </a>
 
       {#if errorMessage}
         <p class="m-0 text-sm text-red-600" role="alert">{errorMessage}</p>

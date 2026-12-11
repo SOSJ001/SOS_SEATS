@@ -83,7 +83,7 @@
       />
       <AuthTextField
         id="phone-sign-up-password-mobile"
-        label="Identity Password"
+        label="Password"
         bind:value={password}
         placeholder="••••••••"
         autocomplete="new-password"
@@ -159,7 +159,7 @@
       />
       <AuthTextField
         id="phone-sign-up-password"
-        label="Identity Password"
+        label="Password"
         bind:value={password}
         placeholder="••••••••"
         autocomplete="new-password"

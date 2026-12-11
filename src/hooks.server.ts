@@ -1,7 +1,7 @@
 import { json, redirect, type Handle, type RequestEvent } from "@sveltejs/kit";
 import { resolveSession } from "$lib/server/auth";
 
-const publicPaths = ['/api/monime/webhook'];
+const publicPaths = ['/api/monime/webhook', '/api/telegram/webhook'];
 /**
  * Rebuild session door (roadmap 0.5 / 2.1).
  * Cookie primary; Bearer via getUser; gate /dashboard → /sign-in.
