@@ -1,9 +1,13 @@
 <script>
   // @ts-nocheck
   import Phone from "lucide-svelte/icons/phone";
+  import { DEFAULT_COUNTRY } from "$lib/auth/countries";
+  import RegionSelector from "$lib/components/auth/RegionSelector.svelte";
 
   export let id;
-  export let label = "Sierra Leone Phone Number";
+  export let label = "Phone number";
+  export let country = DEFAULT_COUNTRY;
+  export let open = false;
   export let value = "";
   export let placeholder = "77 483 920";
   export let required = true;
@@ -40,19 +44,7 @@
       />
     {/if}
 
-    <div
-      class="flex shrink-0 items-center gap-1.5 rounded-lg border border-paper-border bg-[#f8fafc] px-2 py-1"
-      aria-hidden="true"
-    >
-      <!-- Sierra Leone flag: green / white / blue horizontal -->
-      <span
-        class="inline-block h-3 w-[18px] overflow-hidden rounded-sm"
-        style="background: linear-gradient(to bottom, #1EB53A 0%, #1EB53A 33.33%, #fff 33.33%, #fff 66.66%, #0072C6 66.66%, #0072C6 100%)"
-      ></span>
-      <span class="text-sm font-extrabold text-ink">+232</span>
-    </div>
-
-    <div class="h-4 w-px shrink-0 bg-paper-border" aria-hidden="true"></div>
+    <RegionSelector variant="chip" {country} {open} on:toggle on:close on:select />
 
     <input
       {id}
@@ -68,6 +60,6 @@
         : 'text-sm text-ink placeholder:text-[#999]'}"
       aria-describedby="{id}-prefix"
     />
-    <span id="{id}-prefix" class="sr-only">Country code +232</span>
+    <span id="{id}-prefix" class="sr-only">Country code {country.dial}</span>
   </div>
 </div>

@@ -13,6 +13,7 @@ export { getAnonSupabase } from "./anon";
 export { loginWithPassword, signUpWithPassword, AUTH_SERVICE_UNREACHABLE } from "./password";
 export {
   normalizeSlPhone,
+  normalizeAuthPhone,
   toSyntheticEmail,
   isPhoneSyntheticEmail,
   loginWithPhone,

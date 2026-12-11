@@ -6,7 +6,7 @@
 import type { User } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { getServerSupabase } from "$lib/server/db";
-import { isPhoneSyntheticEmail, normalizeSlPhone, toSyntheticEmail } from "./phone";
+import { isPhoneSyntheticEmail, normalizeAuthPhone, toSyntheticEmail } from "./phone";
 import { isStaffSyntheticEmail } from "./staff";
 import { normalizeUsername } from "./username";
 import {
@@ -52,7 +52,7 @@ function hashesEqual(a: string, b: string): boolean {
 export function resetIdentifierKey(identifier: string): string {
   const raw = identifier.trim();
   if (!raw.includes("@")) {
-    const phone = normalizeSlPhone(raw);
+    const phone = normalizeAuthPhone(raw);
     if (phone.ok) return phone.e164;
   }
   return raw.toLowerCase();
@@ -80,10 +80,10 @@ export async function resolveResetTarget(identifier: string): Promise<ResetTarge
   if (raw.includes("@")) {
     authUserId = await authUserIdByEmail(raw.toLowerCase());
   } else {
-    const phone = normalizeSlPhone(raw);
+    const phone = normalizeAuthPhone(raw);
     if (phone.ok) {
       authUserId = await authUserIdByEmail(toSyntheticEmail(phone.e164));
-    } else {
+    } else if (!phone.phone) {
       const norm = normalizeUsername(raw);
       if (!norm.ok) return null;
       const { data: row, error } = await db
@@ -350,7 +350,7 @@ export async function handleTelegramContact(
   const row = data as ResetRow | null;
   if (!row) return;
 
-  const phone = normalizeSlPhone(contact.phone_number || "");
+  const phone = normalizeAuthPhone(contact.phone_number || "");
   let matches = false;
   if (phone.ok && row.auth_user_id) {
     const { data: userData } = await db.auth.admin.getUserById(row.auth_user_id);

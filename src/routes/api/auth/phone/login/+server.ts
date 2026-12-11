@@ -31,7 +31,13 @@ import {
 const INVALID_LOGIN = "Invalid username or phone or password";
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-  let body: { identifier?: string; password?: string; phone?: string; turnstileToken?: unknown };
+  let body: {
+    identifier?: string;
+    password?: string;
+    phone?: string;
+    dial?: string;
+    turnstileToken?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -45,6 +51,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
         ? body.phone.trim()
         : "";
   const password = typeof body.password === "string" ? body.password : "";
+  const dial = typeof body.dial === "string" && body.dial.trim() ? body.dial.trim() : "+232";
 
   if (!identifierRaw || !password) {
     return json(
@@ -63,7 +70,10 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     try {
       const ipFail = await signInIpGate("login", ip);
       if (ipFail) return json(ipFail.body, { status: ipFail.status });
-      resolved = await resolvePhoneLoginEmail(identifierRaw);
+      resolved = await resolvePhoneLoginEmail(identifierRaw, dial);
+      if (!resolved.ok && resolved.phone) {
+        return json({ error: resolved.error }, { status: 400 });
+      }
     } catch (err) {
       const message =
         err instanceof Error ? err.message : AUTH_SERVICE_UNREACHABLE;

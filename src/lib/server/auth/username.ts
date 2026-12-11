@@ -2,7 +2,7 @@
  * Roadmap 2.7: global username on web3_users for email/phone Auth accounts.
  */
 import { getServerSupabase } from "$lib/server/db";
-import { normalizeSlPhone, toSyntheticEmail } from "./phone";
+import { normalizeAuthPhone, toSyntheticEmail } from "./phone";
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
@@ -241,7 +241,10 @@ export async function resolveLoginEmail(
  */
 export async function resolvePhoneLoginEmail(
   identifier: string,
-): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  dial = "+232",
+): Promise<
+  { ok: true; email: string } | { ok: false; error: string; phone?: boolean }
+> {
   const raw = typeof identifier === "string" ? identifier.trim() : "";
   if (!raw) {
     return { ok: false, error: "Username or phone is required" };
@@ -251,9 +254,12 @@ export async function resolvePhoneLoginEmail(
     return { ok: false, error: "Invalid username or phone" };
   }
 
-  const asPhone = normalizeSlPhone(raw);
+  const asPhone = normalizeAuthPhone(raw, dial);
   if (asPhone.ok) {
     return { ok: true, email: toSyntheticEmail(asPhone.e164) };
+  }
+  if (asPhone.phone) {
+    return { ok: false, error: asPhone.error, phone: true };
   }
 
   const resolved = await resolveLoginEmail(raw);

@@ -5,7 +5,7 @@
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import {
-  normalizeSlPhone,
+  normalizeAuthPhone,
   signUpWithPhone,
   setUserSessionCookie,
   AUTH_SERVICE_UNREACHABLE,
@@ -22,7 +22,13 @@ import {
 import { signUpGate } from "$lib/server/security/authGuard";
 
 export const POST: RequestHandler = async ({ request, cookies, getClientAddress }) => {
-  let body: { phone?: string; password?: string; userName?: string; turnstileToken?: unknown };
+  let body: {
+    phone?: string;
+    password?: string;
+    userName?: string;
+    dial?: string;
+    turnstileToken?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -59,9 +65,13 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     return json({ error: usernameNorm.error }, { status: 400 });
   }
 
-  const normalized = normalizeSlPhone(phoneRaw);
+  const dial = typeof body.dial === "string" && body.dial.trim() ? body.dial.trim() : "+232";
+  const normalized = normalizeAuthPhone(phoneRaw, dial);
   if (!normalized.ok) {
-    return json({ error: normalized.error }, { status: 400 });
+    return json(
+      { error: normalized.phone ? normalized.error : "Enter a valid phone number." },
+      { status: 400 },
+    );
   }
 
   const ip = clientIp(getClientAddress);
