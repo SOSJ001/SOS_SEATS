@@ -1,7 +1,18 @@
-<!-- Public event detail shell — HI-FI daylight under public chrome (5.1) -->
-<div class="event-detail-shell">
+<script>
+  import { page } from "$app/stores";
+
+  /** The account gate is a full-screen auth step, not the event-detail chrome. */
+  $: bare = $page.url.pathname.endsWith("/account");
+</script>
+
+{#if bare}
   <slot />
-</div>
+{:else}
+  <!-- Public event detail shell. HI-FI daylight under public chrome (5.1) -->
+  <div class="event-detail-shell">
+    <slot />
+  </div>
+{/if}
 
 <style>
   .event-detail-shell {
