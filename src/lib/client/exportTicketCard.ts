@@ -157,10 +157,10 @@ export async function exportTicketCardPng(
   ctx.clip();
 
   // Background gradient
-  const grad = ctx.createLinearGradient(0, 0, WIDTH, 0);
-  grad.addColorStop(0, "#1a1a2e");
-  grad.addColorStop(0.5, "#16213e");
-  grad.addColorStop(1, "#0f3460");
+  const grad = ctx.createLinearGradient(0, 0, WIDTH, height);
+  grad.addColorStop(0, "#0D1B2A");
+  grad.addColorStop(0.55, "#16263E");
+  grad.addColorStop(1, "#0F1E33");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, WIDTH, height);
 
@@ -188,7 +188,7 @@ export async function exportTicketCardPng(
   ctx.fillRect(0, 0, WIDTH, 4);
 
   // Border
-  ctx.strokeStyle = "#e8e3dd";
+  ctx.strokeStyle = "#1E293B";
   ctx.lineWidth = 1;
   roundRect(ctx, 0.5, 0.5, WIDTH - 1, height - 1, 16);
   ctx.stroke();
@@ -202,10 +202,14 @@ export async function exportTicketCardPng(
   ctx.fill();
 
   ctx.font = `800 18px ${fontCss}`;
-  ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.fillText("SOS SEATS", padX + 11, y + 11);
+  ctx.fillStyle = accent;
+  const sosLabel = "SOS";
+  ctx.fillText(sosLabel, padX + 11, y + 11);
+  const sosWidth = ctx.measureText(sosLabel).width;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(" SEATS", padX + 11 + sosWidth, y + 11);
 
   // Badge
   ctx.font = `700 9px ${fontCss}`;
@@ -346,6 +350,7 @@ export async function exportTicketCardPng(
   }
 
   // Tear dashed line
+  const tearY = y;
   ctx.save();
   ctx.strokeStyle = "rgba(255,255,255,0.25)";
   ctx.lineWidth = 1;
@@ -387,6 +392,14 @@ export async function exportTicketCardPng(
   ctx.textBaseline = "top";
   ctx.fillText(ticketNo, WIDTH - padX, footerY + 14);
   ctx.textAlign = "left";
+
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "#000000";
+  ctx.beginPath();
+  ctx.arc(0, tearY, 7, 0, Math.PI * 2);
+  ctx.arc(WIDTH, tearY, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
 
   return canvas.toDataURL("image/png");
 }

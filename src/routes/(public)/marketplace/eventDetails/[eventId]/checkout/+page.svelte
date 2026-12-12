@@ -1,10 +1,11 @@
 <script>
   // @ts-nocheck
   /**
-   * Marketplace paid MM checkout — desktop 55:450 / mobile 4:407.
-   * Pending state uses HI-FI 55:521 CheckoutPendingLayout.
+   * Marketplace paid MM checkout. The payment-code step uses the same
+   * phone sheet and desktop panel as the form.
    */
   import { onMount, onDestroy } from "svelte";
+  import { fly } from "svelte/transition";
   import ArrowLeft from "lucide-svelte/icons/arrow-left";
   import { page } from "$app/stores";
   import { goto, invalidateAll } from "$app/navigation";
@@ -15,11 +16,12 @@
   import { calculateBookingFee } from "$lib/fees";
   import { formatHeroDateTime } from "$lib/utils/formatHeroDateTime.js";
   import { walletStore, web3UserStore, showToast } from "$lib/store";
-  import AuthPanelDecor from "$lib/components/auth/AuthPanelDecor.svelte";
+  import AuthWordmark from "$lib/components/auth/AuthWordmark.svelte";
   import CheckoutEventHero from "$lib/components/checkout/CheckoutEventHero.svelte";
-  import CheckoutPendingLayout from "$lib/components/checkout/CheckoutPendingLayout.svelte";
-  import MarketplaceCheckoutFailedLayout from "$lib/components/checkout/MarketplaceCheckoutFailedLayout.svelte";
-  import MarketplaceCheckoutCard from "$lib/components/public/MarketplaceCheckoutCard.svelte";
+  import CheckoutFormCard from "$lib/components/checkout/CheckoutFormCard.svelte";
+  import CheckoutPaymentCodeCard from "$lib/components/checkout/CheckoutPaymentCodeCard.svelte";
+  import CheckoutTransactionDeclinedCard from "$lib/components/checkout/CheckoutTransactionDeclinedCard.svelte";
+  import MobileCheckoutEventBanner from "$lib/components/checkout/MobileCheckoutEventBanner.svelte";
   import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import { STEP_SHARE } from "$lib/share/meta.js";
 
@@ -74,16 +76,6 @@
     pendingPayment?.paymentMethod === "afrimoney"
       ? "Afrimoney"
       : "Orange Money";
-
-  $: pendingSteps = pendingPayment
-    ? [
-        `Dial the code ${pendingPayment.ussdCode} on your mobile phone.`,
-        `Follow the prompts to confirm payment.`,
-        `Enter your ${carrierLabel} PIN to authorize the transaction.`,
-        `Wait for a confirmation SMS from ${carrierLabel}.`,
-        "Once confirmed, open My Tickets and tap Show entry QR.",
-      ]
-    : [];
 
   $: lineItems = ticketTypes
     .filter((t) => (selectedTickets[t.id] || 0) > 0)
@@ -532,6 +524,26 @@
         startPolling();
       } else if (result.status === 401) {
         goToAccountChoice();
+      } else if (result.code === "previous_code_active") {
+        if (result.paymentCodeId && result.ussdCode) {
+          pendingPayment = {
+            paymentCodeId: result.paymentCodeId,
+            ussdCode: result.ussdCode,
+            amount: total,
+            paymentMethod: result.paymentMethod || paymentMethod,
+            purchaseData,
+          };
+          startPolling();
+          const seconds = Number(result.expiresInSeconds);
+          if (Number.isFinite(seconds) && seconds > 0) startCountdown(seconds);
+        } else {
+          showToast(
+            "warning",
+            "Payment still active",
+            result.apiMessage ||
+              "Your previous payment code is still active. Finish that payment or wait for it to expire, then try again."
+          );
+        }
       } else if (result.status === 409) {
         await handleQuoteRejected(result);
       } else {
@@ -565,39 +577,146 @@
     </div>
   </div>
 {:else if ready && failedPayment}
-  <MarketplaceCheckoutFailedLayout
-    badge="PAYMENT FAILED"
-    title={event.name}
-    date={heroDateTime}
-    location={heroVenue}
-    image={event.image}
-    eventName={event.name}
-    amountLabel={failedPayment.amountLabel}
-    reason={failedPayment.reason}
-    orderId={failedPayment.orderId}
-    onTryAgain={handleFailedTryAgain}
-    onChooseMethod={handleFailedChooseMethod}
-  />
+  <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-[#FAF9F6] text-ink lg:hidden">
+    <MobileCheckoutEventBanner image={event.image} {eventHref} />
+    <div
+      class="relative z-20 -mt-5 min-h-0 flex-1 overflow-y-auto rounded-t-[28px] bg-white px-5 pb-8 pt-6 shadow-[0_-8px_30px_rgba(15,23,42,0.14)]"
+    >
+      <CheckoutTransactionDeclinedCard
+        eventName={event.name}
+        amountLabel={failedPayment.amountLabel}
+        reason={failedPayment.reason}
+        orderId={failedPayment.orderId}
+        onTryAgain={handleFailedTryAgain}
+        onChooseMethod={handleFailedChooseMethod}
+      />
+    </div>
+  </div>
+
+  <div class="hidden h-full min-h-0 text-ink lg:flex">
+    <div class="contents">
+      <CheckoutEventHero
+        badge="PAYMENT FAILED"
+        badgeVariant="danger"
+        title={event.name}
+        date={heroDateTime}
+        location={heroVenue}
+        image={event.image}
+        fillParent
+      />
+    </div>
+
+    <div
+      class="flex h-full min-h-0 w-1/2 flex-col"
+      style="background-color: #FAF9F6; background-image: radial-gradient(#E3E0D8 1.15px, transparent 1.15px); background-size: 20px 20px;"
+    >
+      <div class="relative z-20 flex shrink-0 items-center justify-between gap-4 px-10 pt-8">
+        <AuthWordmark />
+        <a
+          href={eventHref}
+          class="group inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#475569] no-underline hover:border-[#CBD5E1] hover:text-[#0F172A]"
+        >
+          <ArrowLeft size={14} class="transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
+          Back to event
+        </a>
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
+        <div
+          class="my-auto w-full max-w-[444px] rounded-[24px] border border-[#EFECE6] bg-white px-8 py-8 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08),0_4px_16px_-4px_rgba(15,23,42,0.03)]"
+          in:fly={{ y: 6, duration: 240 }}
+        >
+          <CheckoutTransactionDeclinedCard
+            eventName={event.name}
+            amountLabel={failedPayment.amountLabel}
+            reason={failedPayment.reason}
+            orderId={failedPayment.orderId}
+            onTryAgain={handleFailedTryAgain}
+            onChooseMethod={handleFailedChooseMethod}
+          />
+        </div>
+      </div>
+    </div>
+  </div>
 {:else if ready && pendingPayment}
-  <CheckoutPendingLayout
-    badge="Processing"
-    title={event.name}
-    date={heroDateTime}
-    location={heroVenue}
-    image={event.image}
-    ussdCode={pendingPayment.ussdCode}
-    transactionRef={pendingPayment.paymentCodeId}
-    carrier={carrierLabel}
-    {timeRemaining}
-    amountLabel={`NLe ${formatNle(pendingPayment.amount)}`}
-    {orderRef}
-    steps={pendingSteps}
-    canceling={cancelingPayment}
-    onCancel={handleCancelPending}
-  />
+  <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-[#FAF9F6] text-ink lg:hidden">
+    <MobileCheckoutEventBanner image={event.image} {eventHref} />
+    <div
+      class="relative z-20 -mt-5 min-h-0 flex-1 overflow-y-auto rounded-t-[28px] bg-white px-5 pb-8 pt-6 shadow-[0_-8px_30px_rgba(15,23,42,0.14)]"
+    >
+      <CheckoutPaymentCodeCard
+        ussdCode={pendingPayment.ussdCode}
+        transactionRef={pendingPayment.paymentCodeId}
+        carrier={carrierLabel}
+        {timeRemaining}
+        canceling={cancelingPayment}
+        onCancel={handleCancelPending}
+      />
+    </div>
+  </div>
+
+  <div class="hidden h-full min-h-0 text-ink lg:flex">
+    <div class="contents">
+      <CheckoutEventHero
+        badge="Processing"
+        title={event.name}
+        date={heroDateTime}
+        location={heroVenue}
+        image={event.image}
+        fillParent
+      />
+    </div>
+
+    <div
+      class="flex h-full min-h-0 w-1/2 flex-col"
+      style="background-color: #FAF9F6; background-image: radial-gradient(#E3E0D8 1.15px, transparent 1.15px); background-size: 20px 20px;"
+    >
+      <div class="relative z-20 flex shrink-0 items-center justify-between gap-4 px-10 pt-8">
+        <AuthWordmark />
+        <a
+          href={eventHref}
+          class="group inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#475569] no-underline hover:border-[#CBD5E1] hover:text-[#0F172A]"
+        >
+          <ArrowLeft size={14} class="transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
+          Back to event
+        </a>
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
+        <div
+          class="my-auto w-full max-w-[444px] rounded-[24px] border border-[#EFECE6] bg-white px-8 py-8 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08),0_4px_16px_-4px_rgba(15,23,42,0.03)]"
+          in:fly={{ y: 6, duration: 240 }}
+        >
+          <CheckoutPaymentCodeCard
+            ussdCode={pendingPayment.ussdCode}
+            transactionRef={pendingPayment.paymentCodeId}
+            carrier={carrierLabel}
+            {timeRemaining}
+            canceling={cancelingPayment}
+            onCancel={handleCancelPending}
+          />
+        </div>
+      </div>
+    </div>
+  </div>
 {:else if ready}
-  <div class="flex h-full min-h-0 flex-col bg-[#faf8f5] lg:flex-row lg:bg-transparent">
-    <div class="hidden lg:contents">
+  <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-[#FAF9F6] text-ink lg:hidden">
+    <MobileCheckoutEventBanner image={event.image} {eventHref} />
+    <div
+      class="relative z-20 -mt-5 min-h-0 flex-1 overflow-y-auto rounded-t-[28px] bg-white px-5 pb-8 pt-6 shadow-[0_-8px_30px_rgba(15,23,42,0.14)]"
+    >
+      <CheckoutFormCard
+        {lineItems}
+        {bookingFee}
+        {totalWithFee}
+        bind:paymentMethod
+        bind:phone
+        loading={creating}
+        onGenerate={handleGenerate}
+      />
+    </div>
+  </div>
+
+  <div class="hidden h-full min-h-0 text-ink lg:flex">
+    <div class="contents">
       <CheckoutEventHero
         badge="PAY NOW"
         title={event.name}
@@ -609,46 +728,34 @@
     </div>
 
     <div
-      class="relative flex min-h-0 flex-1 flex-col items-stretch overflow-y-auto px-0 lg:w-1/2 lg:items-center lg:bg-paper lg:px-8 lg:py-8"
+      class="flex h-full min-h-0 w-1/2 flex-col"
+      style="background-color: #FAF9F6; background-image: radial-gradient(#E3E0D8 1.15px, transparent 1.15px); background-size: 20px 20px;"
     >
-      <div
-        class="pointer-events-none absolute inset-0 hidden lg:block"
-        aria-hidden="true"
-      >
-        <AuthPanelDecor />
-      </div>
-
-      <a
-        href={eventHref}
-        class="relative z-10 flex h-11 w-full items-center gap-2 px-5 py-2 text-[15px] font-bold text-ink no-underline lg:hidden"
-      >
-        <ArrowLeft size={20} class="shrink-0" />
-        Back to event
-      </a>
-
-      <div
-        class="relative z-10 flex w-full items-center justify-between px-5 py-3 lg:hidden"
-      >
-        <h1 class="m-0 text-xl font-extrabold text-ink">Secure Checkout</h1>
-        <span
-          class="rounded-full border border-paper-border bg-white px-2.5 py-1.5 text-[10px] font-bold text-ink-secondary"
+      <div class="relative z-20 flex shrink-0 items-center justify-between gap-4 px-10 pt-8">
+        <AuthWordmark />
+        <a
+          href={eventHref}
+          class="group inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#475569] no-underline hover:border-[#CBD5E1] hover:text-[#0F172A]"
         >
-          ORDER: {orderRef}
-        </span>
+          <ArrowLeft size={14} class="transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
+          Back to event
+        </a>
       </div>
-
-      <div class="relative z-10 w-full px-5 pb-5 pt-4 lg:my-auto lg:max-w-[440px] lg:px-0 lg:py-0">
-        <MarketplaceCheckoutCard
-          eventName={event.name}
-          backHref={eventHref}
-          {lineItems}
-          {bookingFee}
-          {totalWithFee}
-          bind:paymentMethod
-          bind:phone
-          loading={creating}
-          onGenerate={handleGenerate}
-        />
+      <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
+        <div
+          class="my-auto w-full max-w-[444px] rounded-[24px] border border-[#EFECE6] bg-white px-8 py-8 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08),0_4px_16px_-4px_rgba(15,23,42,0.03)]"
+          in:fly={{ y: 6, duration: 240 }}
+        >
+          <CheckoutFormCard
+            {lineItems}
+            {bookingFee}
+            {totalWithFee}
+            bind:paymentMethod
+            bind:phone
+            loading={creating}
+            onGenerate={handleGenerate}
+          />
+        </div>
       </div>
     </div>
   </div>

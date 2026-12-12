@@ -36,6 +36,8 @@ export async function handleMobileMoneyPaymentWithCode(
   status?: number;
   code?: string;
   apiMessage?: string;
+  paymentMethod?: string;
+  expiresInSeconds?: number;
 }> {
   try {
     // Validate purchase data
@@ -109,6 +111,10 @@ export async function handleMobileMoneyPaymentWithCode(
       status?: number;
       code?: string;
       apiMessage?: string;
+      paymentCodeId?: string;
+      ussdCode?: string;
+      paymentMethod?: string;
+      expiresInSeconds?: number;
     };
 
     return {
@@ -117,6 +123,10 @@ export async function handleMobileMoneyPaymentWithCode(
       status: details.status,
       code: details.code,
       apiMessage: details.apiMessage,
+      paymentCodeId: details.paymentCodeId,
+      ussdCode: details.ussdCode,
+      paymentMethod: details.paymentMethod,
+      expiresInSeconds: details.expiresInSeconds,
     };
   }
 }

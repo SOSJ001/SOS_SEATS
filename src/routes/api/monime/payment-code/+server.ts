@@ -4,7 +4,10 @@ import {
   cancelMonimePaymentCode,
   createCheckoutHold,
   createPaymentCode,
+  fetchPaymentCodeFromMonime,
+  listRecentReplacedHolds,
   parsePrivateIssueQty,
+  parseSelectedTickets,
   privateIssueChargeCents,
   privateIssueFeeTotal,
   PRIVATE_ISSUE_FEE_NLE,
@@ -12,6 +15,7 @@ import {
   recordPendingPrivateIssuePayment,
   updateHold,
   validateCheckoutQuote,
+  type ReplacedHold,
 } from "$lib/server/payments";
 import { assertPrivateEventOwnedByUser } from "$lib/server/events";
 import { getLedgerKey } from "$lib/server/wallet";
@@ -29,6 +33,62 @@ interface PaymentCodeRequest {
 function codeIdOf(data: unknown): string {
   const id = (data as { id?: unknown } | null)?.id;
   return typeof id === "string" ? id : "";
+}
+
+const SETTLED_CODE_STATUSES = new Set([
+  "completed",
+  "paid",
+  "cancelled",
+  "expired",
+  "failed",
+]);
+
+const FINISH_CODE_MESSAGE =
+  "Your previous payment code is still active. Finish that payment or wait for it to expire, then try again.";
+const WAIT_CODE_MESSAGE =
+  "A previous payment code for this event is still active. Wait for it to expire, then try again.";
+const PROCESSED_CODE_MESSAGE =
+  "A previous payment for this event is still being confirmed. Wait for it to finish, then try again.";
+
+function sameSelection(
+  holdTickets: unknown,
+  quoteTickets: Record<string, number>
+): boolean {
+  const selected = parseSelectedTickets(holdTickets);
+  if (!selected) return false;
+  const left = Object.keys(selected).sort();
+  const right = Object.keys(quoteTickets).sort();
+  if (left.length !== right.length) return false;
+  return left.every(
+    (key, index) => key === right[index] && selected[key] === quoteTickets[right[index]]
+  );
+}
+
+function holdMatchesQuote(
+  row: ReplacedHold,
+  quote: { selected: Record<string, number>; chargeCents: number }
+): boolean {
+  if (!sameSelection(row.selectedTickets, quote.selected)) return false;
+  return Math.round(Number(row.amount) * 100) === quote.chargeCents;
+}
+
+function codeStatus(code: Record<string, unknown> | null): string {
+  return String(code?.status || "").toLowerCase();
+}
+
+function ussdOf(code: Record<string, unknown> | null): string {
+  const value = code?.ussdCode;
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function expiresInSeconds(code: Record<string, unknown> | null): number | undefined {
+  const raw = code?.expireTime;
+  if (typeof raw !== "string" && typeof raw !== "number") return undefined;
+  const end = new Date(raw).getTime();
+  if (!Number.isFinite(end)) return undefined;
+  const seconds = Math.floor((end - Date.now()) / 1000);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return seconds;
 }
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -117,11 +177,96 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       metadata.hold_id = hold.holdId;
 
       // The buyer's earlier code for this event would buy the same ticket twice.
-      for (const oldCodeId of hold.replacedCodeIds) {
-        const cancelled = await cancelMonimePaymentCode(oldCodeId).catch(() => null);
-        if (!cancelled?.ok) {
-          console.warn("[payment-code] could not cancel replaced code", oldCodeId);
+      const recent = await listRecentReplacedHolds({
+        eventId: quote.eventId,
+        buyerId: userId,
+      });
+      const byCode = new Map(recent.map((row) => [row.paymentCodeId, row]));
+      const codeIds = [
+        ...new Set([
+          ...hold.replacedCodeIds,
+          ...recent.map((row) => row.paymentCodeId),
+        ]),
+      ];
+
+      let anyProcessed = false;
+      let blocking: {
+        codeId: string;
+        status: string;
+        row?: ReplacedHold;
+        code: Record<string, unknown> | null;
+        matches: boolean;
+      } | null = null;
+
+      for (const oldCodeId of codeIds) {
+        let cancelled: Awaited<ReturnType<typeof cancelMonimePaymentCode>> | null = null;
+        try {
+          cancelled = await cancelMonimePaymentCode(oldCodeId);
+        } catch (err) {
+          console.warn(
+            "[payment-code] could not cancel replaced code",
+            oldCodeId,
+            err
+          );
         }
+        if (cancelled?.ok || cancelled?.status === 404) continue;
+
+        let remote: Record<string, unknown> | null = null;
+        try {
+          remote = await fetchPaymentCodeFromMonime(oldCodeId);
+        } catch (err) {
+          console.warn(
+            "[payment-code] could not read replaced code",
+            oldCodeId,
+            err
+          );
+        }
+        const status = codeStatus(remote);
+        if (remote && SETTLED_CODE_STATUSES.has(status)) continue;
+
+        console.warn(
+          "[payment-code] could not cancel replaced code",
+          oldCodeId,
+          cancelled?.status,
+          cancelled?.error
+        );
+        if (status === "processed") anyProcessed = true;
+        const row = byCode.get(oldCodeId);
+        const matches = Boolean(row && holdMatchesQuote(row, quote));
+        if (!blocking || (matches && !blocking.matches)) {
+          blocking = { codeId: oldCodeId, status, row, code: remote, matches };
+        }
+      }
+
+      if (blocking) {
+        await updateHold(holdId, {
+          status: "failed",
+          error: "previous_code_active",
+        });
+        const ussd = ussdOf(blocking.code);
+        const quoteMatch = Boolean(blocking.matches && blocking.row);
+        const message = quoteMatch
+          ? FINISH_CODE_MESSAGE
+          : anyProcessed
+            ? PROCESSED_CODE_MESSAGE
+            : WAIT_CODE_MESSAGE;
+        const seconds = quoteMatch ? expiresInSeconds(blocking.code) : undefined;
+        return json(
+          {
+            success: false,
+            error: message,
+            code: "previous_code_active",
+            ...(quoteMatch && blocking.row && ussd
+              ? {
+                  paymentCodeId: blocking.codeId,
+                  ussdCode: ussd,
+                  paymentMethod: blocking.row.paymentMethod,
+                  ...(seconds ? { expiresInSeconds: seconds } : {}),
+                }
+              : {}),
+          },
+          { status: 409 }
+        );
       }
     }
 

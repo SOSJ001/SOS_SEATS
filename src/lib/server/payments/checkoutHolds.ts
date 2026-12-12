@@ -43,6 +43,48 @@ export async function createCheckoutHold(input: {
   };
 }
 
+export type ReplacedHold = {
+  paymentCodeId: string;
+  selectedTickets: unknown;
+  amount: number | string;
+  paymentMethod: string;
+};
+
+/**
+ * Codes this buyer already replaced for the event, still inside the hold window.
+ * create_checkout_hold only returns codes it just flipped off pending, so a retry
+ * has to read these rows itself.
+ */
+export async function listRecentReplacedHolds(input: {
+  eventId: string;
+  buyerId: string;
+}): Promise<ReplacedHold[]> {
+  const since = new Date(
+    Date.now() - PRIVATE_ISSUE_PENDING_MINUTES * 60 * 1000
+  ).toISOString();
+  const { data, error } = await getServerSupabase()
+    .from("checkout_holds")
+    .select("payment_code_id, selected_tickets, amount, payment_method")
+    .eq("event_id", input.eventId)
+    .eq("buyer_id", input.buyerId)
+    .eq("status", "cancelled")
+    .eq("paid", false)
+    .not("payment_code_id", "is", null)
+    .gte("updated_at", since);
+  if (error) {
+    console.error("[listRecentReplacedHolds]", error.message);
+    return [];
+  }
+  return (data || [])
+    .filter((row) => row.payment_code_id)
+    .map((row) => ({
+      paymentCodeId: String(row.payment_code_id),
+      selectedTickets: row.selected_tickets,
+      amount: row.amount,
+      paymentMethod: String(row.payment_method || ""),
+    }));
+}
+
 export async function updateHold(holdId: string, updates: Record<string, unknown>) {
   const { error } = await getServerSupabase()
     .from("checkout_holds")
