@@ -30,6 +30,7 @@ export {
 export {
   fulfillPaymentCode,
   fetchPaymentCodeFromMonime,
+  parseSelectedTickets,
   type FulfillPaymentCodeResult,
 } from "./fulfillPaymentCode";
 export {
@@ -50,7 +51,9 @@ export {
   updateHold,
   findHoldForPaymentCode,
   getActiveHoldCounts,
+  listRecentReplacedHolds,
   markPaymentCodeEnded,
   expireStalePayments,
   type HoldRow,
+  type ReplacedHold,
 } from "./checkoutHolds";

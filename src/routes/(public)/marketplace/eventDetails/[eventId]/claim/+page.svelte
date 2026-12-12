@@ -1,17 +1,21 @@
 <script>
   // @ts-nocheck
   /**
-   * Marketplace free claim — mobile 249:58 / desktop 530:108.
+   * Marketplace free claim. The confirm step uses the same phone sheet and
+   * desktop panel as the account gate.
    */
   import { onMount } from "svelte";
+  import { fly } from "svelte/transition";
+  import ArrowLeft from "lucide-svelte/icons/arrow-left";
   import { page } from "$app/stores";
   import { goto } from "$app/navigation";
   import { claimFreeTickets } from "$lib/supabase";
   import { showToast } from "$lib/store";
   import { formatHeroDateTime } from "$lib/utils/formatHeroDateTime.js";
-  import AuthPanelDecor from "$lib/components/auth/AuthPanelDecor.svelte";
+  import AuthWordmark from "$lib/components/auth/AuthWordmark.svelte";
+  import ClaimConfirmCard from "$lib/components/checkout/ClaimConfirmCard.svelte";
   import CheckoutEventHero from "$lib/components/checkout/CheckoutEventHero.svelte";
-  import FreeClaimCard from "$lib/components/public/FreeClaimCard.svelte";
+  import MobileCheckoutEventBanner from "$lib/components/checkout/MobileCheckoutEventBanner.svelte";
   import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import { STEP_SHARE } from "$lib/share/meta.js";
 
@@ -29,6 +33,7 @@
 
   $: heroDateTime = formatHeroDateTime(event?.dateRaw, event?.time);
   $: heroVenue = (event?.location || event?.venue || "").trim();
+  $: eventHref = `/marketplace/eventDetails/${event?.id || eventId}`;
   $: badgeInfo = buildBadgeInfo(selectedTickets, ticketTypes);
 
   function bounceToEvent() {
@@ -167,8 +172,24 @@
     </div>
   </div>
 {:else if ready}
-  <div class="flex min-h-screen flex-col bg-[#faf8f5] lg:flex-row lg:bg-transparent">
-    <div class="hidden lg:contents">
+  <div class="flex min-h-screen w-full min-w-0 flex-col bg-[#FAF9F6] text-ink lg:hidden">
+    <MobileCheckoutEventBanner image={event.image} {eventHref} />
+    <div
+      class="relative z-20 -mt-5 min-w-0 flex-1 rounded-t-[28px] bg-white px-5 pb-8 pt-6 shadow-[0_-8px_30px_rgba(15,23,42,0.14)]"
+    >
+      <ClaimConfirmCard
+        eventName={event.name}
+        ticketTypeLabel={badgeInfo.label}
+        ticketQty={badgeInfo.qty}
+        userName={data.userName || ""}
+        loading={claiming}
+        onClaim={handleClaim}
+      />
+    </div>
+  </div>
+
+  <div class="hidden h-full min-h-0 text-ink lg:flex">
+    <div class="contents">
       <CheckoutEventHero
         badge="FREE TICKET EVENT"
         title={event.name}
@@ -179,36 +200,33 @@
     </div>
 
     <div
-      class="relative flex flex-1 flex-col items-stretch overflow-hidden px-0 lg:w-1/2 lg:items-center lg:justify-center lg:bg-paper lg:px-8 lg:py-6"
+      class="flex h-full min-h-0 w-1/2 flex-col"
+      style="background-color: #FAF9F6; background-image: radial-gradient(#E3E0D8 1.15px, transparent 1.15px); background-size: 20px 20px;"
     >
-      <div
-        class="pointer-events-none absolute inset-0 hidden lg:block"
-        aria-hidden="true"
-      >
-        <AuthPanelDecor />
-      </div>
-
-      <div
-        class="relative z-10 flex w-full items-center justify-between px-5 py-3 lg:hidden"
-      >
-        <h1 class="m-0 text-xl font-extrabold text-ink">Claim Ticket</h1>
-        <span
-          class="inline-flex items-center gap-2 rounded-full border border-paper-border bg-white px-2.5 py-1.5"
+      <div class="relative z-20 flex shrink-0 items-center justify-between gap-4 px-10 pt-8">
+        <AuthWordmark />
+        <a
+          href={eventHref}
+          class="group inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12.5px] font-semibold text-[#475569] no-underline hover:border-[#CBD5E1] hover:text-[#0F172A]"
         >
-          <span class="size-2 shrink-0 rounded bg-brand" aria-hidden="true"></span>
-          <span class="text-[11px] font-bold text-brand">STEP 1 OF 1</span>
-        </span>
+          <ArrowLeft size={14} class="transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
+          Back to event
+        </a>
       </div>
-
-      <div class="relative z-10 w-full px-5 pb-5 pt-4 lg:max-w-[440px] lg:px-0 lg:py-0">
-        <FreeClaimCard
-          eventName={event.name}
-          ticketTypeLabel={badgeInfo.label}
-          ticketQty={badgeInfo.qty}
-          userName={data.userName || ""}
-          loading={claiming}
-          onClaim={handleClaim}
-        />
+      <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
+        <div
+          class="my-auto w-full max-w-[444px] rounded-[24px] border border-[#EFECE6] bg-white px-8 py-9 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08),0_4px_16px_-4px_rgba(15,23,42,0.03)]"
+          in:fly={{ y: 6, duration: 240 }}
+        >
+          <ClaimConfirmCard
+            eventName={event.name}
+            ticketTypeLabel={badgeInfo.label}
+            ticketQty={badgeInfo.qty}
+            userName={data.userName || ""}
+            loading={claiming}
+            onClaim={handleClaim}
+          />
+        </div>
       </div>
     </div>
   </div>

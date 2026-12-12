@@ -11,10 +11,14 @@
     path.startsWith("/sign-in") ||
     path.startsWith("/sign-up") ||
     (path.includes("/marketplace/eventDetails/") &&
-      (path.endsWith("/claim") || path.endsWith("/account")));
+      (path.endsWith("/claim") ||
+        path.endsWith("/claim/success") ||
+        path.endsWith("/account")));
   $: isCheckoutRoute =
     path.includes("/marketplace/eventDetails/") && path.includes("/checkout");
-  $: isCheckoutPage = isCheckoutRoute && path.endsWith("/checkout");
+  $: isCheckoutPage =
+    isCheckoutRoute &&
+    (path.endsWith("/checkout") || path.endsWith("/checkout/success"));
 </script>
 
 {#if isAuthRoute}

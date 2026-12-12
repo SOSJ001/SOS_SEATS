@@ -12,7 +12,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     return resolve(event);
   }
 
-  if (event.url.pathname === "/dev-sw.js") {
+  if (
+    event.url.pathname === "/dev-sw.js" ||
+    event.url.pathname === "/.well-known/appspecific/com.chrome.devtools.json"
+  ) {
     return new Response(null, { status: 404 });
   }
 

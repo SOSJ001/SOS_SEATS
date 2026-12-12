@@ -75,6 +75,10 @@ class MonimeService {
       fullError.status = response.status;
       fullError.code = error.code;
       fullError.apiMessage = errorMessage;
+      fullError.paymentCodeId = error.paymentCodeId;
+      fullError.ussdCode = error.ussdCode;
+      fullError.paymentMethod = error.paymentMethod;
+      fullError.expiresInSeconds = error.expiresInSeconds;
 
       // Pass through infrastructure error flag from API
       if (error.isInfrastructureError) {
