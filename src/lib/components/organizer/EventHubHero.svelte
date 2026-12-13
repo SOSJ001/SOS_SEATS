@@ -1,28 +1,23 @@
 <script>
   // @ts-nocheck
   /**
-   * Event hero — desktop HI-FI 1125:2000 / mobile Overview Card 1136:2051
-   * (instances on Overview / Guests / Generate).
+   * Event hub hero. Copy opens the share modal. Scanner and edit keep their routes.
    */
-  import { goto } from "$app/navigation";
-  import Copy from "lucide-svelte/icons/copy";
+  import QrCode from "lucide-svelte/icons/qr-code";
+  import Share2 from "lucide-svelte/icons/share-2";
   import Pencil from "lucide-svelte/icons/pencil";
   import Calendar from "lucide-svelte/icons/calendar";
   import EventCover from "$lib/components/event/EventCover.svelte";
-  import { showToast } from "$lib/store";
-  import { canShareEvent } from "$lib/components/organizer/events/mapOrganiserEvent.js";
+  import ShareEventModal from "$lib/components/ShareEventModal.svelte";
+  import {
+    canShareEvent,
+    isPastDate,
+  } from "$lib/components/organizer/events/mapOrganiserEvent.js";
 
   /** @type {any} */
   export let event = null;
 
-  let copied = false;
-
-  $: shareUrl =
-    typeof window !== "undefined" && event?.id
-      ? `${window.location.origin}/marketplace/eventDetails/${event.id}`
-      : event?.id
-        ? `/marketplace/eventDetails/${event.id}`
-        : "";
+  let shareOpen = false;
 
   $: dateVenueLine = (() => {
     const datePart = formatShortDate(event?.rawDate);
@@ -32,17 +27,18 @@
 
   $: canShare = canShareEvent(event);
   $: statusKey = String(event?.status || "draft").toLowerCase();
-  $: isLiveStatus = statusKey === "live" || statusKey === "published";
-  $: statusLabel = isLiveStatus
-    ? "Published"
-    : statusKey
-      ? statusKey.charAt(0).toUpperCase() + statusKey.slice(1)
-      : "Draft";
-  $: visibilityLabel =
-    String(event?.event_visibility || "public").toLowerCase() === "private"
-      ? "Private"
-      : "Public";
-  $: statusBadgeText = `${statusLabel} · ${visibilityLabel}`;
+  $: past = isPastDate(event?.rawDate);
+  $: liveSelling =
+    (statusKey === "published" || statusKey === "live") && !past;
+  $: ended =
+    statusKey === "cancelled" ||
+    statusKey === "completed" ||
+    ((statusKey === "published" || statusKey === "live") && past);
+  $: pillLabel = liveSelling ? "Live • Selling" : ended ? "Ended" : "Draft";
+  $: scannerHref = event?.id ? `/dashboard/scanner/${event.id}` : "/dashboard/scanner";
+  $: editHref = event?.id
+    ? `/dashboard/events/editEvent/${event.id}/step1`
+    : "/dashboard/events";
 
   function formatShortDate(raw) {
     if (!raw) return "";
@@ -54,129 +50,139 @@
       year: "numeric",
     });
   }
-
-  async function copyLink() {
-    if (!shareUrl) return;
-    try {
-      const full = shareUrl.startsWith("http")
-        ? shareUrl
-        : `${window.location.origin}${shareUrl}`;
-      await navigator.clipboard.writeText(full);
-      copied = true;
-      showToast("success", "Link copied", "Event link copied to clipboard.");
-      setTimeout(() => (copied = false), 1500);
-    } catch {
-      showToast("error", "Copy failed", "Could not copy link.");
-    }
-  }
-
-  function editEvent() {
-    if (!event?.id) return;
-    goto(`/dashboard/events/editEvent/${event.id}/step1`);
-  }
 </script>
 
 {#if event}
-  <!-- Mobile Overview Card — HI-FI 1136:2051 -->
-  <div
-    class="flex w-full flex-col gap-4 overflow-hidden rounded-2xl border border-paper-border bg-paper p-4 shadow-[0px_10px_24px_-10px_rgba(0,0,0,0.05)] lg:hidden"
-  >
-    <EventCover
-      src={event.image}
-      alt="Event cover"
-      tone="light"
-      loading="eager"
-      class="h-[180px] w-full shrink-0 rounded-2xl bg-paper-cream"
-    />
-
-    <div class="flex flex-col gap-2">
-      <h2 class="m-0 text-[22px] font-extrabold leading-tight text-ink">
-        {event.title || "Untitled event"}
-      </h2>
+  <div class="lg:hidden">
+    <div
+      class="relative -mx-4 -mt-6 h-[200px] overflow-hidden bg-slate-public md:-mx-8 md:-mt-8"
+    >
+      <EventCover
+        src={event.image}
+        alt=""
+        tone="dark"
+        fill
+        loading="eager"
+      />
+      <div
+        class="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-public via-slate-public/45 to-transparent"
+        aria-hidden="true"
+      ></div>
       <span
-        class="inline-flex w-fit rounded-full px-2 py-1 text-[10px] font-bold
-          {isLiveStatus
-          ? 'bg-[#ecfdf5] text-[#10b981]'
-          : 'bg-paper-cream text-ink-secondary'}"
+        class="absolute left-3.5 top-3.5 z-10 inline-flex items-center gap-1.5 rounded-full bg-brand px-2.5 py-1 text-[11px] font-bold text-white"
       >
-        {statusBadgeText}
+        {#if liveSelling}
+          <span class="relative flex h-1.5 w-1.5" aria-hidden="true">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
+            <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-white"></span>
+          </span>
+        {/if}
+        {pillLabel}
       </span>
-      <p class="m-0 text-[13px] font-medium text-ink-secondary">
-        {dateVenueLine}
-      </p>
-    </div>
-
-    <div class="flex flex-wrap gap-2">
-      {#if canShare}
-        <button
-          type="button"
-          class="inline-flex items-center justify-center rounded-lg border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-[12px] font-bold text-ink cursor-pointer hover:bg-paper-cream"
-          on:click={copyLink}
-        >
-          {copied ? "Copied" : "Copy event link"}
-        </button>
-      {/if}
-      <button
-        type="button"
-        class="inline-flex items-center justify-center rounded-lg border-0 bg-brand px-3.5 py-2.5 text-[12px] font-bold text-white cursor-pointer hover:opacity-90"
-        on:click={editEvent}
-      >
-        Edit event
-      </button>
-    </div>
-  </div>
-
-  <!-- Desktop Event Hero Card — HI-FI 1125:2000 -->
-  <div
-    class="hidden w-full items-center gap-6 overflow-hidden rounded-2xl border border-paper-border bg-paper p-6 shadow-[0px_10px_24px_-8px_rgba(0,0,0,0.05)] lg:flex"
-  >
-    <EventCover
-      src={event.image}
-      alt="Event cover"
-      tone="light"
-      loading="eager"
-      class="h-[220px] w-[420px] shrink-0 rounded-2xl bg-paper-cream"
-    />
-
-    <div class="flex min-w-0 flex-1 flex-col gap-4">
-      <div class="flex flex-col gap-2.5">
-        <h2 class="m-0 text-[34px] font-extrabold leading-[1.2] text-ink">
+      <div class="absolute inset-x-0 bottom-0 z-10 px-3.5 pb-4">
+        <h2 class="m-0 truncate font-display text-[19px] font-extrabold text-white">
           {event.title || "Untitled event"}
         </h2>
-        <div
-          class="flex w-full items-center gap-2.5 rounded-xl border border-[#ffe9d2] bg-[#fff4ed] px-3 py-2.5"
-        >
-          <Calendar
-            size={18}
-            class="shrink-0 text-brand"
-            aria-hidden="true"
-          />
-          <p class="m-0 text-sm font-semibold text-ink-secondary">
-            {dateVenueLine}
-          </p>
-        </div>
+        <p class="m-0 mt-1 truncate text-[12px] font-medium text-white/80">
+          {dateVenueLine}
+        </p>
       </div>
+    </div>
 
-      <div class="flex flex-wrap gap-3">
+    <div class="relative z-10 -mt-2.5 px-3.5">
+      <div
+        class="flex items-center gap-2 rounded-[18px] border border-paper-border bg-paper p-2.5 shadow-public-card"
+      >
+        <a
+          href={scannerHref}
+          class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-slate-public text-[12.5px] font-bold text-white no-underline hover:bg-slate-chip font-display"
+        >
+          <QrCode class="h-4 w-4 text-brand" aria-hidden="true" />
+          Door Scanner
+        </a>
         {#if canShare}
           <button
             type="button"
-            class="inline-flex items-center gap-2.5 rounded-xl border border-[#e8e3dd] bg-white px-4 py-3 text-sm font-bold text-ink shadow-[0px_6px_8px_rgba(0,0,0,0.04)] cursor-pointer hover:bg-paper-cream"
-            on:click={copyLink}
+            class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-paper-border bg-paper text-ink hover:bg-paper-cream"
+            aria-label="Copy event link"
+            on:click={() => (shareOpen = true)}
           >
-            <Copy size={18} class="text-brand" aria-hidden="true" />
-            {copied ? "Copied" : "Copy event link"}
+            <Share2 class="h-4 w-4 text-brand" aria-hidden="true" />
           </button>
         {/if}
-        <button
-          type="button"
-          class="inline-flex items-center gap-2.5 rounded-xl border-0 bg-brand px-4 py-3 text-sm font-extrabold text-white shadow-[0px_10px_11px_rgba(237,107,45,0.2)] cursor-pointer hover:opacity-90"
-          on:click={editEvent}
+        <a
+          href={editHref}
+          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-brand text-white no-underline hover:brightness-95"
+          aria-label="Edit event"
         >
-          <Pencil size={18} aria-hidden="true" />
-          Edit event
-        </button>
+          <Pencil class="h-4 w-4" aria-hidden="true" />
+        </a>
       </div>
     </div>
   </div>
+
+  <div
+    class="hidden items-center gap-6 rounded-[24px] border border-paper-border bg-paper p-5 shadow-public-card lg:flex"
+  >
+    <div class="relative aspect-[16/9] w-[290px] shrink-0 overflow-hidden rounded-[18px] bg-slate-public">
+      <EventCover
+        src={event.image}
+        alt=""
+        tone="dark"
+        fill
+        loading="eager"
+      />
+      <span
+        class="absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-md"
+      >
+        {#if liveSelling}
+          <span class="relative flex h-1.5 w-1.5" aria-hidden="true">
+            <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent-green opacity-75"></span>
+            <span class="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent-green"></span>
+          </span>
+        {/if}
+        {pillLabel}
+      </span>
+    </div>
+
+    <div class="min-w-0 flex-1">
+      <h2 class="m-0 truncate font-display text-[23px] font-extrabold tracking-[-0.02em] text-ink">
+        {event.title || "Untitled event"}
+      </h2>
+      <p
+        class="mt-2.5 inline-flex max-w-full items-center gap-2 rounded-xl border border-brand/30 bg-brand-soft px-3.5 py-1.5 text-[12.5px] font-medium text-ink-body"
+      >
+        <Calendar class="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />
+        <span class="truncate">{dateVenueLine}</span>
+      </p>
+      <div class="mt-4 flex flex-wrap items-center gap-2.5">
+        <a
+          href={scannerHref}
+          class="inline-flex h-10 items-center gap-2 rounded-[12px] bg-slate-public px-4 text-[12.5px] font-bold text-white no-underline hover:bg-slate-chip font-display"
+        >
+          <QrCode class="h-4 w-4 text-brand" aria-hidden="true" />
+          Door Scanner
+        </a>
+        {#if canShare}
+          <button
+            type="button"
+            class="inline-flex h-10 cursor-pointer items-center gap-2 rounded-[12px] border border-paper-border bg-paper px-4 text-[12.5px] font-semibold text-ink hover:bg-paper-cream"
+            on:click={() => (shareOpen = true)}
+          >
+            <Share2 class="h-4 w-4 text-brand" aria-hidden="true" />
+            Copy event link
+          </button>
+        {/if}
+        <a
+          href={editHref}
+          class="inline-flex h-10 items-center gap-2 rounded-[12px] bg-brand px-4 text-[12.5px] font-bold text-white no-underline hover:brightness-95 font-display"
+        >
+          <Pencil class="h-4 w-4" aria-hidden="true" />
+          Edit event
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <ShareEventModal {event} isOpen={shareOpen} on:close={() => (shareOpen = false)} />
 {/if}

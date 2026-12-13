@@ -4,12 +4,10 @@
    * Organiser Dashboard Overview (HI-FI 55:857 desktop, 469:80 mobile;
    * empty 1615:5197 / 1615:5496).
    */
-  import { afterNavigate, invalidate } from "$app/navigation";
   import { sessionFromDb } from "$lib/store";
   import Layers from "lucide-svelte/icons/layers";
   import Ticket from "lucide-svelte/icons/ticket";
   import Wallet from "lucide-svelte/icons/wallet";
-  import ShareEventModal from "$lib/components/ShareEventModal.svelte";
   import OrganiserStatGrid from "$lib/components/organizer/OrganiserStatGrid.svelte";
   import OrganiserToolkitBanner from "$lib/components/organizer/dashboard/OrganiserToolkitBanner.svelte";
   import RecentActivityCard from "$lib/components/organizer/dashboard/RecentActivityCard.svelte";
@@ -26,12 +24,6 @@
     sessionFromDb.set(data.user_Id);
   }
 
-  // A full page load already has fresh data; only in-app visits reload it.
-  afterNavigate(({ from }) => {
-    if (from) invalidate("app:dashboard");
-  });
-
-  $: organiserName = data.userName || "";
   $: events = (data.events || []).map(mapOrganiserEvent);
   $: recentActivities = data.recentActivities || [];
 
@@ -75,18 +67,6 @@
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 3);
 
-  let showShareModal = false;
-  let selectedEventForSharing = null;
-
-  function shareEvent(event) {
-    selectedEventForSharing = event;
-    showShareModal = true;
-  }
-
-  function closeShareModal() {
-    showShareModal = false;
-    selectedEventForSharing = null;
-  }
 </script>
 
 <svelte:head>
@@ -118,7 +98,7 @@
     {#if recentEvents.length}
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
         {#each recentEvents as event (event.id)}
-          <OrganiserEventCard {event} {organiserName} on:share={() => shareEvent(event)} />
+          <OrganiserEventCard {event} />
         {/each}
       </div>
     {:else}
@@ -128,9 +108,3 @@
 
   <RecentActivityCard activities={recentActivities} />
 </div>
-
-<ShareEventModal
-  event={selectedEventForSharing}
-  isOpen={showShareModal}
-  on:close={closeShareModal}
-/>

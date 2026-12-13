@@ -145,6 +145,9 @@ export async function load({ url, locals }) {
 
     let solanaRevenue = 0;
     let mobileMoneyRevenue = 0;
+    let paidOrderCount = 0;
+    /** @type {Map<string, { method: string, amount: number, orders: number }>} */
+    const paymentBuckets = new Map();
     const { data: paidOrders } = await supabase
       .from("orders")
       .select("total_amount, payment_method")
@@ -152,6 +155,7 @@ export async function load({ url, locals }) {
       .in("payment_status", ["paid", "completed"]);
 
     (paidOrders || []).forEach((order) => {
+      paidOrderCount += 1;
       const amount =
         typeof order.total_amount === "string"
           ? parseFloat(order.total_amount)
@@ -165,7 +169,17 @@ export async function load({ url, locals }) {
       ) {
         mobileMoneyRevenue += amount;
       }
+      const method = String(order.payment_method || "other");
+      const bucket = paymentBuckets.get(method) || {
+        method,
+        amount: 0,
+        orders: 0,
+      };
+      bucket.amount += amount;
+      bucket.orders += 1;
+      paymentBuckets.set(method, bucket);
     });
+    const paymentMix = Array.from(paymentBuckets.values());
 
     const { data: ticketTypeStats } = await supabase.rpc(
       "get_ticket_type_statistics",
@@ -218,6 +232,8 @@ export async function load({ url, locals }) {
       totalRevenue: eventStats.totalRevenue,
       solanaRevenue,
       mobileMoneyRevenue,
+      paidOrderCount,
+      paymentMix,
       attendeesCheckedIn: eventStats.attendeesCheckedIn,
       remainingTickets: eventStats.remainingTickets,
       ticketTypes:

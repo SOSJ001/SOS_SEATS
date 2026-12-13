@@ -5,6 +5,7 @@
    */
   import { page } from "$app/stores";
   import Wallet from "lucide-svelte/icons/wallet";
+  import Plus from "lucide-svelte/icons/plus";
   import PublicIcon from "$lib/components/public/PublicIcon.svelte";
   import AuthedWordmark from "./AuthedWordmark.svelte";
   import LogoutConfirmModal from "./LogoutConfirmModal.svelte";
@@ -31,6 +32,7 @@
   $: topbarTitle = $organiserTopbarTitle || titleForPath(path);
   $: mobileTitle = $organiserTopbarTitle || mobileTitleForPath(path);
   $: isCreateEvent = path.startsWith("/dashboard/events/createEvent");
+  $: isEventsList = /^\/dashboard\/events\/?$/.test(path);
 
   /**
    * @param {string | null | undefined} address
@@ -214,6 +216,15 @@
           </h1>
         {:else}
           <AuthedWordmark variant="light" />
+        {/if}
+        {#if isEventsList}
+          <a
+            href="/dashboard/events/createEvent"
+            class="inline-flex h-8 shrink-0 items-center gap-1 rounded-[10px] bg-brand px-2.5 text-[12px] font-bold text-white no-underline hover:brightness-95"
+          >
+            <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+            Create
+          </a>
         {/if}
         <MobileMenuButton on:click={openMenu} />
       </header>

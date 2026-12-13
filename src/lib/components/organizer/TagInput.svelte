@@ -2,7 +2,6 @@
   // @ts-nocheck
   /** Chip input: Enter or comma adds a tag, x removes it. Posts one hidden `name` field per tag. */
   import X from "lucide-svelte/icons/x";
-  import Hash from "lucide-svelte/icons/hash";
 
   export let id = "tags";
   export let name = "tags";
@@ -58,21 +57,20 @@
 </script>
 
 <div
-  class="flex min-h-[42px] w-full flex-wrap items-center gap-1.5 rounded-lg border border-paper-border bg-white px-2.5 py-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20"
+  class="flex min-h-[46px] w-full flex-wrap items-center gap-1.5 rounded-xl border border-paper-border bg-paper-cream p-2 focus-within:border-brand focus-within:bg-paper"
 >
   {#each tags as tag (tag)}
     <span
-      class="inline-flex items-center gap-1 rounded-full bg-brand-wash py-1 pl-2.5 pr-1 text-[13px] font-semibold text-brand"
+      class="inline-flex items-center gap-1 rounded-lg bg-ink py-1 pl-2 pr-1 text-[11.5px] font-semibold text-white"
     >
-      <Hash size={12} aria-hidden="true" />
-      {tag}
+      #{tag}
       <button
         type="button"
-        class="flex size-5 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-brand hover:bg-brand/10"
+        class="flex h-4 w-4 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-white/80 hover:bg-white/15 hover:text-white"
         aria-label="Remove tag {tag}"
         on:click={() => remove(tag)}
       >
-        <X size={12} strokeWidth={2.5} aria-hidden="true" />
+        <X class="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
       </button>
     </span>
     <input type="hidden" {name} value={tag} />
@@ -84,11 +82,11 @@
     maxlength={maxLength + 1}
     disabled={full}
     placeholder={full ? "" : placeholder}
-    class="min-w-[140px] flex-1 border-0 bg-transparent px-1 py-1 text-base text-ink placeholder:text-[#999] focus:outline-none focus:ring-0 disabled:cursor-not-allowed"
+    class="min-w-[140px] flex-1 border-0 bg-transparent px-1 py-1 text-[13px] font-semibold text-ink placeholder:text-ink-muted focus:outline-none focus:ring-0 disabled:cursor-not-allowed"
     on:keydown={onKeydown}
     on:blur={addFromDraft}
   />
 </div>
-<p class="m-0 mt-1 text-[12px] text-ink-secondary">
-  {hint || `${tags.length}/${max} tags. Press Enter or comma to add.`}
+<p class="m-0 mt-1.5 text-[12px] text-ink-secondary">
+  {hint || `${tags.length} / ${max} tags. Press Enter or comma to add.`}
 </p>

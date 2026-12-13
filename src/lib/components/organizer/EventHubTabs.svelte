@@ -1,6 +1,6 @@
 <script>
   // @ts-nocheck
-  /** Hub tabs — desktop HI-FI 199:99 / mobile HI-FI 209:58. */
+  /** Hub tabs. Generate stays private-only. Settings stays on every event. */
   import { hubTabsFor } from "$lib/eventHubTabs";
 
   /** @type {any} */
@@ -10,6 +10,8 @@
 
   $: eventId = event?.id || "";
   $: tabs = hubTabsFor(event);
+  $: guestCount = Array.isArray(event?.guests) ? event.guests.length : 0;
+  $: colClass = tabs.length >= 4 ? "grid-cols-4" : "grid-cols-3";
 
   function hrefFor(id) {
     const q = new URLSearchParams();
@@ -19,32 +21,44 @@
   }
 </script>
 
-<nav
-  class="flex w-full items-start gap-5 border-b border-paper-border bg-transparent px-0 lg:gap-6"
-  aria-label="Event hub"
->
-  {#each tabs as tab}
-    <a
-      href={hrefFor(tab.id)}
-      class="relative flex flex-col items-start justify-center gap-2 px-1 py-2 no-underline lg:py-3
-        {active === tab.id
-          ? 'text-ink lg:text-brand'
-          : 'text-ink-secondary hover:text-ink lg:text-[#64748b]'}"
-      aria-current={active === tab.id ? "page" : undefined}
-    >
-      <span
-        class="whitespace-nowrap text-[13px] lg:text-[15px]
-          {active === tab.id ? 'font-bold' : 'font-normal lg:font-bold'}"
+<nav aria-label="Event hub">
+  <div class="hidden items-center gap-6 border-b border-paper-border lg:flex">
+    {#each tabs as tab}
+      {@const on = active === tab.id}
+      <a
+        href={hrefFor(tab.id)}
+        class="inline-flex items-center gap-1.5 border-b-2 pb-2.5 text-[13.5px] no-underline {on
+          ? 'border-brand font-display font-bold text-brand'
+          : 'border-transparent font-semibold text-ink-secondary hover:text-ink'}"
+        aria-current={on ? "page" : undefined}
       >
         {tab.label}
-      </span>
-      <span
-        class="absolute bottom-0 left-0 right-0 rounded-t
-          {active === tab.id
-            ? 'h-0.5 bg-brand lg:h-[3px]'
-            : 'h-0.5 bg-transparent lg:h-[3px]'}"
-        aria-hidden="true"
-      ></span>
-    </a>
-  {/each}
+        {#if tab.id === "guests"}
+          <span class="rounded-md bg-paper-cream px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-ink-body">
+            {guestCount}
+          </span>
+        {/if}
+      </a>
+    {/each}
+  </div>
+
+  <div class="grid p-1 lg:hidden {colClass} rounded-[14px] bg-paper-cream">
+    {#each tabs as tab}
+      {@const on = active === tab.id}
+      <a
+        href={hrefFor(tab.id)}
+        class="inline-flex min-w-0 items-center justify-center gap-1 rounded-[10px] px-1 py-1.5 text-center text-[12px] no-underline {on
+          ? 'bg-paper font-display font-bold text-ink shadow-sm'
+          : 'font-semibold text-ink-secondary'}"
+        aria-current={on ? "page" : undefined}
+      >
+        <span class="truncate">{tab.label}</span>
+        {#if tab.id === "guests"}
+          <span class="shrink-0 rounded-md bg-paper-cream px-1 py-0.5 text-[10px] font-bold tabular-nums text-ink-body">
+            {guestCount}
+          </span>
+        {/if}
+      </a>
+    {/each}
+  </div>
 </nav>

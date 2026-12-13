@@ -1,27 +1,27 @@
 <script>
   // @ts-nocheck
   /**
-   * "..." overflow menu on the organiser event card: Share (public, live events), and Publish for drafts.
+   * Overflow menu on an organiser event: share a public event, open the door scanner.
    */
-  import { createEventDispatcher } from "svelte";
   import Ellipsis from "lucide-svelte/icons/ellipsis";
+  import QrCode from "lucide-svelte/icons/qr-code";
   import Share2 from "lucide-svelte/icons/share-2";
-  import Send from "lucide-svelte/icons/send";
+  import ShareEventModal from "$lib/components/ShareEventModal.svelte";
 
-  /** @type {string | number} */
-  export let eventId;
-  export let eventTitle = "event";
-  export let canPublish = false;
-  export let canShare = true;
+  /** @type {{ id: string | number, title?: string, date?: string, location?: string | null }} */
+  export let event;
+  export let canShare = false;
   /** Tailwind classes for trigger size, radius, and background. */
   export let triggerClass =
-    "rounded-lg border-paper-border bg-paper px-2.5 py-1.5";
-
-  const dispatch = createEventDispatcher();
+    "h-[38px] w-[38px] shrink-0 rounded-[11px] border-[#E2E8F0] bg-white hover:bg-[#FAF9F6]";
 
   let open = false;
+  let shareOpen = false;
   let root;
   let trigger;
+
+  $: eventId = event?.id;
+  $: eventTitle = event?.title || "event";
 
   function toggle() {
     open = !open;
@@ -34,7 +34,7 @@
 
   function onShare() {
     close();
-    dispatch("share");
+    shareOpen = true;
   }
 
   /** @param {MouseEvent} e */
@@ -54,42 +54,42 @@
   <button
     bind:this={trigger}
     type="button"
-    class="flex cursor-pointer items-center justify-center border text-ink-secondary transition-colors hover:text-ink {triggerClass}"
+    class="flex cursor-pointer items-center justify-center border text-[#64748B] transition-colors hover:text-[#0F172A] {triggerClass}"
     aria-haspopup="menu"
     aria-expanded={open}
     aria-label="More actions for {eventTitle}"
     on:click|stopPropagation={toggle}
   >
-    <Ellipsis class="size-4" aria-hidden="true" />
+    <Ellipsis class="h-4 w-4" aria-hidden="true" />
   </button>
 
   {#if open}
     <div
-      class="absolute bottom-full right-0 z-40 mb-1 min-w-[160px] overflow-hidden rounded-xl border border-paper-border bg-paper py-1 shadow-public-card"
+      class="absolute bottom-full right-0 z-40 mb-1 min-w-[196px] overflow-hidden rounded-xl border border-[#E2E8F0] bg-white py-1 shadow-[0_12px_32px_-12px_rgba(15,23,42,0.18)]"
       role="menu"
     >
       {#if canShare}
         <button
           type="button"
           role="menuitem"
-          class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] font-semibold text-ink hover:bg-paper-cream"
+          class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] font-semibold text-[#0F172A] hover:bg-[#FAF9F6]"
           on:click={onShare}
         >
-          <Share2 class="size-4 text-ink-secondary" aria-hidden="true" />
-          Share
+          <Share2 class="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+          Share event
         </button>
       {/if}
-      {#if canPublish}
-        <a
-          href="/dashboard/events/editEvent/{eventId}/step4"
-          role="menuitem"
-          class="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-semibold text-brand no-underline hover:bg-paper-cream"
-          on:click={() => close()}
-        >
-          <Send class="size-4" aria-hidden="true" />
-          Publish
-        </a>
-      {/if}
+      <a
+        href="/dashboard/scanner/{eventId}"
+        role="menuitem"
+        class="flex w-full items-center gap-2 px-3 py-2 text-[13px] font-semibold text-[#0F172A] no-underline hover:bg-[#FAF9F6]"
+        on:click={() => close()}
+      >
+        <QrCode class="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+        Open door scanner
+      </a>
     </div>
   {/if}
 </div>
+
+<ShareEventModal {event} isOpen={shareOpen} on:close={() => (shareOpen = false)} />
