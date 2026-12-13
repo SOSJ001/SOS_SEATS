@@ -7,6 +7,21 @@ import { isPrivateEvent, isPrivateInviteName } from "$lib/eventVisibility.js";
 
 export const isActiveStatus = (status) => status === "published" || status === "live";
 
+/** Cover and list pill for a display status. */
+export function coverStatus(status) {
+  const key = String(status || "draft").toLowerCase();
+  if (key === "published" || key === "live") {
+    return { label: "Live", pulse: true, pill: "bg-emerald-600 text-white" };
+  }
+  if (key === "completed") {
+    return { label: "Past", pulse: false, pill: "bg-slate-600 text-white" };
+  }
+  if (key === "cancelled") {
+    return { label: "Cancelled", pulse: false, pill: "bg-rose-600 text-white" };
+  }
+  return { label: "Draft", pulse: false, pill: "bg-amber-500 text-white" };
+}
+
 /**
  * A public link only opens for public events that are published or live
  * (anon cannot read drafts or private events). Private events are invite only.
@@ -70,21 +85,50 @@ export function mapOrganiserEvent(event) {
 
   const rawStatus = (event.status || "draft").toLowerCase();
   const isPast = isPastDate(event.date);
+  const sellable = types.filter((t) => !isPrivateInviteName(t.name));
+  const activePrices = sellable
+    .filter((t) => t.is_active !== false)
+    .map((t) => Number(t.price))
+    .filter((n) => Number.isFinite(n));
+  let priceLabel = "";
+  if (event.is_free_event) {
+    priceLabel = "Free";
+  } else if (activePrices.length) {
+    const lowest = Math.min(...activePrices);
+    priceLabel = lowest <= 0 ? "Free" : `NLe ${lowest.toLocaleString()}`;
+  }
 
   return {
     id: event.id,
     title: event.name || "Untitled event",
     date: formatEventDate(event.date, event.time),
+    dateRaw: dateKey(event.date),
+    timeRaw: timeKey(event.time),
     location: event.location || "",
     image: event.image?.file_path || null,
     // Display-only: past published/live events read as ended. The database status is unchanged.
     status: isPast && isActiveStatus(rawStatus) ? "completed" : rawStatus,
     dbStatus: rawStatus,
     event_visibility: event.event_visibility || "public",
+    isPrivate: isPrivateEvent(event),
     isPast,
+    ticketNames: sellable.map((t) => String(t.name || "").trim()).filter(Boolean),
+    priceLabel,
     ticketsSold,
     capacity,
     revenueValue,
     createdAt: event.created_at || null,
   };
+}
+
+/** YYYY-MM-DD prefix, or "" when the value is not a calendar date. */
+function dateKey(date) {
+  const raw = String(date || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+}
+
+/** HH:MM, so 18:00 and 18:00:00 sort together. */
+function timeKey(time) {
+  const raw = String(time || "").slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(raw) ? raw : "";
 }

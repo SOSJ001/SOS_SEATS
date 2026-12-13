@@ -539,89 +539,140 @@ export async function updateEventWithDetails(
   }
 }
 
+const EMPTY_EVENT_STATS = {
+  totalTicketsSold: 0,
+  totalRevenue: 0,
+  attendeesCheckedIn: 0,
+  totalGuests: 0,
+};
+
+/** Avoid wedging dashboard navigation when Supabase/RPC stalls. */
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, ms);
+    Promise.resolve(promise).then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(fallback);
+      }
+    );
+  });
+}
+
+async function mapPool<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (next < items.length) {
+        const index = next++;
+        results[index] = await mapper(items[index]);
+      }
+    }
+  );
+  await Promise.all(workers);
+  return results;
+}
+
 export async function loadUserEvents(userId: string): Promise<any[]> {
   try {
     const db = getServerSupabase();
-    const { data: events, error } = await db
-      .from("events")
-      .select(
-        `
+    const listed = await withTimeout(
+      db
+        .from("events")
+        .select(
+          `
         *,
         ticket_types(*),
         venue_sections(*),
         seating_options(*)
       `
-      )
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false });
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+      12_000,
+      { data: null, error: { message: "timeout" } }
+    );
 
-    if (error || !events) return [];
+    const events = listed?.data;
+    if (listed?.error || !events) return [];
 
-    return await Promise.all(
-      events.map(async (event) => {
-        let eventWithImage: any = event;
+    return await mapPool(events, 4, async (event) => {
+      let eventWithImage: any = event;
 
-        if (event.image_id) {
-          const { data: imageData, error: imageError } = await db
-            .from("images")
-            .select("*")
-            .eq("id", event.image_id)
-            .single();
-
-          if (!imageError && imageData) {
-            eventWithImage = { ...event, image: imageData };
-          }
+      if (event.image_id) {
+        const imageResult = await withTimeout(
+          db.from("images").select("*").eq("id", event.image_id).single(),
+          4_000,
+          { data: null, error: { message: "timeout" } }
+        );
+        if (!imageResult.error && imageResult.data) {
+          eventWithImage = { ...event, image: imageResult.data };
         }
+      }
 
-        try {
-          const { data: stats, error: statsError } = await db.rpc(
-            "get_event_statistics",
-            { p_event_id: event.id }
-          );
+      try {
+        const statsResult = await withTimeout(
+          db.rpc("get_event_statistics", { p_event_id: event.id }),
+          5_000,
+          { data: null, error: { message: "timeout" } }
+        );
 
-          if (!statsError && stats && stats.length > 0) {
-            const statistics = stats[0];
-            eventWithImage = {
-              ...eventWithImage,
-              realTimeStats: {
-                totalTicketsSold: statistics.total_tickets_sold || 0,
-                totalRevenue: statistics.total_revenue || 0,
-                attendeesCheckedIn: statistics.checked_in_guests || 0,
-                totalGuests: statistics.total_guests || 0,
-              },
-            };
-          } else {
-            eventWithImage = {
-              ...eventWithImage,
-              realTimeStats: {
-                totalTicketsSold: 0,
-                totalRevenue: 0,
-                attendeesCheckedIn: 0,
-                totalGuests: 0,
-              },
-            };
-          }
-        } catch {
+        if (!statsResult.error && statsResult.data && statsResult.data.length > 0) {
+          const statistics = statsResult.data[0];
           eventWithImage = {
             ...eventWithImage,
             realTimeStats: {
-              totalTicketsSold: 0,
-              totalRevenue: 0,
-              attendeesCheckedIn: 0,
-              totalGuests: 0,
+              totalTicketsSold: statistics.total_tickets_sold || 0,
+              totalRevenue: statistics.total_revenue || 0,
+              attendeesCheckedIn: statistics.checked_in_guests || 0,
+              totalGuests: statistics.total_guests || 0,
             },
           };
+        } else {
+          eventWithImage = {
+            ...eventWithImage,
+            realTimeStats: { ...EMPTY_EVENT_STATS },
+          };
         }
+      } catch {
+        eventWithImage = {
+          ...eventWithImage,
+          realTimeStats: { ...EMPTY_EVENT_STATS },
+        };
+      }
 
-        return eventWithImage;
-      })
-    );
+      return eventWithImage;
+    });
   } catch {
     return [];
   }
 }
 
 export async function getRecentActivities(userId: string): Promise<any[]> {
+  return withTimeout(loadRecentActivities(userId), 10_000, []);
+}
+
+async function loadRecentActivities(userId: string): Promise<any[]> {
   try {
     const db = getServerSupabase();
     const activities: any[] = [];

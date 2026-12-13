@@ -1,14 +1,18 @@
 <script>
   // @ts-nocheck
-  /** Guests tab — desktop HI-FI 527:621 / modal 199:193; mobile HI-FI 374:160 / modal 208:148. */
+  /** Guests tab. Status cards filter the roster. Share, QR, and CSV stay. */
   import Search from "lucide-svelte/icons/search";
-  import Filter from "lucide-svelte/icons/filter";
+  import X from "lucide-svelte/icons/x";
   import Download from "lucide-svelte/icons/download";
+  import Share2 from "lucide-svelte/icons/share-2";
+  import QrCode from "lucide-svelte/icons/qr-code";
+  import Send from "lucide-svelte/icons/send";
   import Users from "lucide-svelte/icons/users";
   import Check from "lucide-svelte/icons/check";
-  import Crown from "lucide-svelte/icons/crown";
-  import Clock from "lucide-svelte/icons/clock";
-  import Send from "lucide-svelte/icons/send";
+  import Star from "lucide-svelte/icons/star";
+  import Hourglass from "lucide-svelte/icons/hourglass";
+  import ChevronUp from "lucide-svelte/icons/chevron-up";
+  import ChevronDown from "lucide-svelte/icons/chevron-down";
   import EntryQrOverlay from "./EntryQrOverlay.svelte";
   import TicketRecipientDialog from "./TicketRecipientDialog.svelte";
   import ReshareWarningDialog from "./ReshareWarningDialog.svelte";
@@ -23,16 +27,26 @@
   export let event = null;
 
   let searchQuery = "";
+  /** @type {"all" | "checked_in" | "vip" | "pending"} */
+  let statusFilter = "all";
+  let tierFilter = "all";
+  /** @type {"all" | "not-shared" | "shared"} */
+  let shareFilter = "all";
   let pageIndex = 0;
-  const pageSize = 5;
+  /** @type {"" | "name" | "status"} */
+  let sortKey = "";
+  /** @type {"asc" | "desc"} */
+  let sortDir = "asc";
+  /** @type {string[]} */
+  let selected = [];
+  let filterKey = "";
+
   let qrOpen = false;
   /** @type {any} */
   let qrGuest = null;
   /** @type {EntryQrOverlay} */
   let overlay;
 
-  /** @type {"all" | "not-shared" | "shared"} */
-  let shareFilter = "all";
   let recipientOpen = false;
   /** @type {any} */
   let recipientGuest = null;
@@ -44,6 +58,13 @@
   /** @type {"download" | "share"} */
   let warningVia = "share";
   let sending = false;
+
+  const PAGE_SIZE = 5;
+
+  function isCheckedIn(guest) {
+    const s = String(guest?.status || "").toLowerCase();
+    return s === "checked_in" || s === "checked-in";
+  }
 
   function isPrivateIssued(guest) {
     const status = String(guest.status || "").toLowerCase();
@@ -61,31 +82,77 @@
     if (s === "confirmed") return "CONFIRMED";
     if (s === "issued") return "ISSUED";
     if (s === "pending") return "PENDING";
-    return String(status || "—").toUpperCase();
+    const raw = String(status || "").trim();
+    return raw ? raw.toUpperCase() : "Unknown";
   }
 
   function statusClass(status) {
     const s = String(status || "").toLowerCase().replace(/_/g, "-");
-    if (s === "checked-in") return "bg-[#dcfce7] text-[#22c55e]";
-    if (s === "confirmed") return "bg-[#dbeafe] text-[#3b82f6]";
-    if (s === "issued") return "bg-[#fef3c7] text-brand";
-    if (s === "pending") return "bg-[#fffbeb] text-[#f59e0b]";
-    return "bg-paper-cream text-ink-secondary";
+    if (s === "checked-in") return "bg-accent-green-soft text-accent-green";
+    if (s === "confirmed") return "bg-accent-blue-soft text-accent-blue";
+    if (s === "issued" || s === "pending") return "bg-amber-50 text-amber-700";
+    return "bg-paper-cream text-ink-body";
   }
 
-  function avatarClass(status) {
-    const s = String(status || "").toLowerCase().replace(/_/g, "-");
-    if (s === "checked-in") return "bg-[#dcfce7] text-[#22c55e]";
-    if (s === "confirmed") return "bg-[#dbeafe] text-[#3b82f6]";
-    if (s === "issued" || s === "pending") return "bg-[#fef3c7] text-[#f59e0b]";
-    return "bg-brand/10 text-brand";
+  function tierClass(guest) {
+    if (isPrivateIssued(guest)) return "bg-brand-soft text-brand";
+    if (String(guest?.ticketType || "").toLowerCase().includes("vip")) {
+      return "bg-accent-blue-soft text-accent-blue";
+    }
+    return "border border-paper-border bg-paper-cream text-ink-body";
+  }
+
+  function channelLabel(guest) {
+    if (isPrivateIssued(guest)) return "Organiser issue";
+    const name = String(guest?.ticketType || "").trim().toLowerCase();
+    if (!name) return "";
+    const tiers = Array.isArray(event?.ticketTypes) ? event.ticketTypes : [];
+    const tier = tiers.find(
+      (t) => String(t?.name || "").trim().toLowerCase() === name
+    );
+    if (tier && Number(tier.price) === 0) return "Free";
+    return "";
+  }
+
+  function contactLine(g) {
+    if (g.phone && g.email) return g.phone;
+    return g.phone || g.email || "";
+  }
+
+  function matchesShareFilter(g, filter) {
+    if (filter === "all") return true;
+    if (!g.qrToken) return false;
+    return filter === "shared" ? Boolean(g.sharedAt) : !g.sharedAt;
+  }
+
+  function matchesStatus(g, filter) {
+    if (filter === "checked_in") return isCheckedIn(g);
+    if (filter === "vip") {
+      return String(g.ticketType || "").toLowerCase().includes("vip");
+    }
+    if (filter === "pending") {
+      return String(g.status || "").toLowerCase() === "pending";
+    }
+    return true;
+  }
+
+  function matchesSearch(g, q) {
+    if (!q) return true;
+    return (
+      (g.name || "").toLowerCase().includes(q) ||
+      (g.email || "").toLowerCase().includes(q) ||
+      (g.phone || "").toLowerCase().includes(q) ||
+      (g.ticketNumber || "").toLowerCase().includes(q) ||
+      (g.ticketType || "").toLowerCase().includes(q) ||
+      (g.status || "").toLowerCase().includes(q)
+    );
   }
 
   $: guests = Array.isArray(event?.guests) ? event.guests : [];
   $: privateGuests = guests.filter((g) => g.qrToken);
   $: privateTotal = privateGuests.length;
+  $: if (privateTotal === 0 && shareFilter !== "all") shareFilter = "all";
   $: sharedTotal = privateGuests.filter((g) => g.sharedAt).length;
-  // Unshared tickets keep their default "Private 00X" names, so name order is issue order
   $: nextUnshared =
     privateGuests
       .filter((g) => !g.sharedAt)
@@ -95,40 +162,10 @@
         })
       )[0] || null;
 
-  function matchesShareFilter(g, filter) {
-    if (filter === "all") return true;
-    if (!g.qrToken) return false;
-    return filter === "shared" ? Boolean(g.sharedAt) : !g.sharedAt;
-  }
-
-  $: filtered = (() => {
-    const q = searchQuery.trim().toLowerCase();
-    return guests.filter((g) => {
-      if (!matchesShareFilter(g, shareFilter)) return false;
-      if (!q) return true;
-      return (
-        (g.name || "").toLowerCase().includes(q) ||
-        (g.email || "").toLowerCase().includes(q) ||
-        (g.phone || "").toLowerCase().includes(q) ||
-        (g.ticketType || "").toLowerCase().includes(q) ||
-        (g.status || "").toLowerCase().includes(q)
-      );
-    });
-  })();
-
-  // Reset to first page when search or share filter changes
-  $: searchQuery, shareFilter, (pageIndex = 0);
-
-  $: pageRows = filtered.slice(
-    pageIndex * pageSize,
-    pageIndex * pageSize + pageSize
-  );
-
   $: totalGuests = guests.length;
-  $: checkedIn = guests.filter((g) => {
-    const s = String(g.status || "").toLowerCase();
-    return s === "checked_in" || s === "checked-in";
-  }).length;
+  $: checkedIn = guests.filter((g) => isCheckedIn(g)).length;
+  $: checkedInPct =
+    totalGuests > 0 ? Math.round((checkedIn / totalGuests) * 100) : 0;
   $: vipPasses = guests.filter((g) =>
     String(g.ticketType || "").toLowerCase().includes("vip")
   ).length;
@@ -136,13 +173,138 @@
     (g) => String(g.status || "").toLowerCase() === "pending"
   ).length;
 
+  $: cards = [
+    {
+      id: "all",
+      label: "Total Guests",
+      badge: "All",
+      helper: "All attendees",
+      icon: Users,
+      iconClass: "bg-brand-soft text-brand",
+      value: totalGuests,
+    },
+    {
+      id: "checked_in",
+      label: "Checked In",
+      badge: `${checkedInPct}%`,
+      helper: "Arrived attendees",
+      icon: Check,
+      iconClass: "bg-accent-green-soft text-accent-green",
+      value: checkedIn,
+    },
+    {
+      id: "vip",
+      label: "VIP Passes",
+      badge: "Priority",
+      helper: "Priority attendees",
+      icon: Star,
+      iconClass: "bg-accent-blue-soft text-accent-blue",
+      value: vipPasses,
+    },
+    {
+      id: "pending",
+      label: "Pending",
+      badge: "Action",
+      helper: "Awaiting action",
+      icon: Hourglass,
+      iconClass: "bg-amber-50 text-amber-600",
+      value: pending,
+    },
+  ];
+
+  $: tierOptions = [
+    ...new Set(
+      guests
+        .map((g) => String(g.ticketType || "").trim())
+        .filter(Boolean)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+  $: filtered = (() => {
+    const q = searchQuery.trim().toLowerCase();
+    return guests.filter((g) => {
+      if (!matchesShareFilter(g, shareFilter)) return false;
+      if (!matchesStatus(g, statusFilter)) return false;
+      if (tierFilter !== "all" && String(g.ticketType || "") !== tierFilter) {
+        return false;
+      }
+      return matchesSearch(g, q);
+    });
+  })();
+
+  $: ordered = (() => {
+    const rows = [...filtered];
+    if (!sortKey) return rows;
+    rows.sort((a, b) => {
+      const av = sortKey === "name" ? String(a.name || "") : statusLabel(a.status);
+      const bv = sortKey === "name" ? String(b.name || "") : statusLabel(b.status);
+      const cmp = av.localeCompare(bv, undefined, { numeric: true, sensitivity: "base" });
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return rows;
+  })();
+
+  $: {
+    const key = `${searchQuery}\0${tierFilter}\0${statusFilter}\0${shareFilter}`;
+    if (key !== filterKey) {
+      filterKey = key;
+      if (pageIndex !== 0) pageIndex = 0;
+    }
+  }
+
+  $: shown = ordered.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + PAGE_SIZE);
+  $: shownCount = shown.length;
+  $: matchCount = ordered.length;
+
+  $: {
+    const allowed = new Set(shown.map((g) => g.id));
+    const next = selected.filter((id) => allowed.has(id));
+    if (next.length !== selected.length) selected = next;
+  }
+
+  $: allShownSelected = shownCount > 0 && shown.every((g) => selected.includes(g.id));
+  $: someShownSelected = shown.some((g) => selected.includes(g.id));
+
+  function setIndeterminate(node, value) {
+    node.indeterminate = value;
+    return {
+      update(next) {
+        node.indeterminate = next;
+      },
+    };
+  }
+
+  function toggleAll() {
+    selected = allShownSelected ? [] : shown.map((g) => g.id);
+  }
+
+  function toggleOne(id) {
+    selected = selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
+  }
+
+  function toggleSort(key) {
+    if (sortKey !== key) {
+      sortKey = key;
+      sortDir = "asc";
+      return;
+    }
+    if (sortDir === "asc") {
+      sortDir = "desc";
+      return;
+    }
+    sortKey = "";
+    sortDir = "asc";
+  }
+
   function showQr(guest) {
+    if (!guest?.qrToken) return;
     qrGuest = guest;
     qrOpen = true;
   }
 
   async function buildPreview(guest) {
-    // Never ship a ticket image without the real entry token
     if (!guest?.qrToken) throw new Error("Missing entry token");
     if (document.fonts?.ready) await document.fonts.ready;
     return exportTicketCardPng({ ...guestTicketCardProps(event, guest), scale: 1.5 });
@@ -260,7 +422,7 @@
     }
   }
 
-  function exportCsv() {
+  function writeCsv(rows) {
     const header = [
       "Name",
       "Email",
@@ -269,7 +431,7 @@
       "Status",
       "Ticket Number",
     ];
-    const lines = filtered.map((g) =>
+    const lines = rows.map((g) =>
       [g.name, g.email, g.phone, g.ticketType, g.status, g.ticketNumber]
         .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
         .join(",")
@@ -285,424 +447,433 @@
     URL.revokeObjectURL(url);
   }
 
-  function contactLine(g) {
-    if (g.phone && g.email) return g.phone;
-    return g.phone || g.email || "—";
+  function exportCsv() {
+    writeCsv(filtered);
   }
+
+  function exportSelected() {
+    writeCsv(shown.filter((g) => selected.includes(g.id)));
+  }
+
+  $: shareChips = [
+    { id: "all", label: "All", count: guests.length },
+    { id: "not-shared", label: "Not shared", count: privateTotal - sharedTotal },
+    { id: "shared", label: "Shared", count: sharedTotal },
+  ];
 </script>
 
 {#if event}
-  <div class="flex flex-col gap-4 lg:gap-5">
-    <!-- Stats: mobile 2x2 (374:160); desktop 4-up (527:621). Shared EventHubHero above tabs. -->
+  <div class="flex w-full min-w-0 flex-col gap-3.5 lg:gap-4">
     <div
-      class="grid grid-cols-2 gap-3 lg:gap-4 {privateTotal > 0
-        ? 'lg:grid-cols-5'
-        : 'lg:grid-cols-4'}"
+      class="flex min-w-0 snap-x snap-mandatory gap-2.5 overflow-x-auto pb-0.5 [scrollbar-width:none] lg:grid lg:grid-cols-4 lg:gap-3.5 lg:overflow-visible [&::-webkit-scrollbar]:hidden"
+      role="group"
+      aria-label="Filter guests"
     >
-      <div
-        class="flex items-center gap-3 rounded-2xl border border-paper-border bg-[#fff4ed] p-4 shadow-sm lg:gap-4 lg:p-5"
-      >
-        <span
-          class="self-stretch w-[5px] shrink-0 rounded bg-brand"
-          aria-hidden="true"
-        ></span>
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <div class="flex items-center gap-2.5">
-            <Users
-              size={24}
-              class="shrink-0 text-brand"
-              aria-hidden="true"
-            />
-            <p class="m-0 text-2xl font-extrabold leading-none text-brand lg:text-[28px]">
-              {totalGuests}
-            </p>
-          </div>
-          <p
-            class="m-0 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#666673]"
-          >
-            Total Guests
-          </p>
-          <p class="m-0 text-xs text-ink-secondary">All attendees</p>
-        </div>
-      </div>
-
-      <div
-        class="flex items-center gap-3 rounded-2xl border border-paper-border bg-[#ecfdf5] p-4 shadow-sm lg:gap-4 lg:p-5"
-      >
-        <span
-          class="self-stretch w-[5px] shrink-0 rounded bg-[#00e676]"
-          aria-hidden="true"
-        ></span>
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <div class="flex items-center gap-2.5">
-            <Check
-              size={24}
-              class="shrink-0 text-[#16a34a]"
-              aria-hidden="true"
-            />
-            <p
-              class="m-0 text-2xl font-extrabold leading-none text-[#16a34a] lg:text-[28px]"
-            >
-              {checkedIn}
-            </p>
-          </div>
-          <p
-            class="m-0 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#666673]"
-          >
-            Checked In
-          </p>
-          <p class="m-0 text-xs text-ink-secondary">Arrived attendees</p>
-        </div>
-      </div>
-
-      <div
-        class="flex items-center gap-3 rounded-2xl border border-paper-border bg-[#f0f9ff] p-4 shadow-sm lg:gap-4 lg:p-5"
-      >
-        <span
-          class="self-stretch w-[5px] shrink-0 rounded bg-[#3b82d9]"
-          aria-hidden="true"
-        ></span>
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <div class="flex items-center gap-2.5">
-            <Crown
-              size={24}
-              class="shrink-0 text-[#3b82d9]"
-              aria-hidden="true"
-            />
-            <p class="m-0 text-2xl font-extrabold leading-none text-[#3b82d9] lg:text-[28px]">
-              {vipPasses}
-            </p>
-          </div>
-          <p
-            class="m-0 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#666673]"
-          >
-            VIP Passes
-          </p>
-          <p class="m-0 text-xs text-ink-secondary">Priority attendees</p>
-        </div>
-      </div>
-
-      <div
-        class="flex items-center gap-3 rounded-2xl border border-paper-border bg-[#fffbeb] p-4 shadow-sm lg:gap-4 lg:p-5"
-      >
-        <span
-          class="self-stretch w-[5px] shrink-0 rounded bg-[#f59e0b]"
-          aria-hidden="true"
-        ></span>
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <div class="flex items-center gap-2.5">
-            <Clock
-              size={24}
-              class="shrink-0 text-[#f59e0b]"
-              aria-hidden="true"
-            />
-            <p class="m-0 text-2xl font-extrabold leading-none text-[#f59e0b] lg:text-[28px]">
-              {pending}
-            </p>
-          </div>
-          <p
-            class="m-0 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#666673]"
-          >
-            Pending
-          </p>
-          <p class="m-0 text-xs text-ink-secondary">Awaiting action</p>
-        </div>
-      </div>
-
-      {#if privateTotal > 0}
-        <div
-          class="col-span-2 flex items-center gap-3 rounded-2xl border border-paper-border bg-[#f5f3ff] p-4 shadow-sm lg:col-span-1 lg:gap-4 lg:p-5"
+      {#each cards as card (card.id)}
+        {@const on = statusFilter === card.id}
+        <button
+          type="button"
+          class="flex min-w-[144px] shrink-0 snap-start cursor-pointer flex-col gap-2 rounded-[18px] p-3.5 text-left sm:p-4 lg:min-w-0 {on
+            ? 'border-[1.5px] border-brand bg-brand-soft'
+            : 'border border-paper-border bg-paper hover:border-ink-muted'}"
+          aria-pressed={on}
+          on:click={() => (statusFilter = card.id)}
         >
-          <span
-            class="self-stretch w-[5px] shrink-0 rounded bg-[#7c3aed]"
-            aria-hidden="true"
-          ></span>
-          <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <div class="flex items-center gap-2.5">
-              <Send
-                size={24}
-                class="shrink-0 text-[#7c3aed]"
-                aria-hidden="true"
-              />
-              <p
-                class="m-0 text-2xl font-extrabold leading-none text-[#7c3aed] lg:text-[28px]"
-              >
-                {sharedTotal} / {privateTotal}
-              </p>
-            </div>
-            <p
-              class="m-0 text-[11px] font-semibold uppercase tracking-[0.8px] text-[#666673]"
+          <span class="flex items-center justify-between gap-2">
+            <span
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] {card.iconClass}"
+              aria-hidden="true"
             >
-              Shared
-            </p>
-            <p class="m-0 text-xs text-ink-secondary">Private tickets sent</p>
-          </div>
-        </div>
-      {/if}
+              <svelte:component this={card.icon} class="h-3.5 w-3.5" />
+            </span>
+            <span class="rounded-md bg-white/80 px-1.5 py-0.5 text-[10.5px] font-bold text-ink-body">
+              {card.badge}
+            </span>
+          </span>
+          <span class="flex flex-col gap-0.5">
+            <span class="font-public text-[22px] font-bold leading-none tabular-nums text-ink">
+              {card.value}
+            </span>
+            <span class="text-[10.5px] font-bold uppercase tracking-[0.06em] text-ink-secondary">
+              {card.label}
+            </span>
+            <span class="text-[11px] text-ink-muted">{card.helper}</span>
+          </span>
+        </button>
+      {/each}
     </div>
 
-    <!-- SearchAndFilters — HI-FI 705:1442; desktop keeps Export -->
-    <div
-      class="flex items-center gap-3 rounded-2xl border border-paper-border bg-white p-4 shadow-sm"
-    >
-      <div
-        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3"
-      >
-        <Search
-          size={18}
-          class="shrink-0 text-ink-secondary"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          bind:value={searchQuery}
-          placeholder="Search guest name..."
-          class="min-w-0 flex-1 border-0 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-secondary"
-        />
+    <div class="flex flex-col gap-2 rounded-[18px] border border-paper-border bg-paper px-3.5 py-3 sm:px-4">
+      <div class="flex items-center justify-between gap-3">
+        <span class="inline-flex items-center gap-2 text-[12px] font-bold text-ink">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-accent-green" aria-hidden="true"></span>
+          Live Gate Check-In
+        </span>
+        <span class="text-[11.5px] font-semibold tabular-nums text-ink-secondary">
+          {checkedIn} / {totalGuests} arrived ({checkedInPct}%)
+        </span>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-paper-border">
+        <div class="h-full rounded-full bg-accent-green" style="width: {checkedInPct}%"></div>
+      </div>
+    </div>
+
+    {#if selected.length > 0}
+      <div class="flex items-center justify-between gap-3 rounded-[16px] bg-slate-public px-4 py-2.5 text-white shadow-lg">
+        <span class="rounded-md bg-white/10 px-2 py-1 text-[12px] font-bold tabular-nums">
+          {selected.length} selected
+        </span>
+        <span class="flex items-center gap-2">
+          <button
+            type="button"
+            class="cursor-pointer rounded-[10px] bg-white/10 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-white/15"
+            on:click={exportSelected}
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            class="cursor-pointer rounded-[10px] px-2 py-1.5 text-[12px] font-semibold text-white/80 hover:text-white"
+            on:click={() => (selected = [])}
+          >
+            Clear
+          </button>
+        </span>
+      </div>
+    {/if}
+
+    <div class="flex flex-col justify-between gap-2.5 rounded-[20px] border border-paper-border bg-paper p-3 shadow-public-card sm:flex-row sm:items-center sm:p-3.5">
+      <div class="relative min-w-0 flex-1">
+        <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+        <input
+          type="text"
+          bind:value={searchQuery}
+          placeholder="Search name, phone, email, or ticket code"
+          class="h-10 w-full rounded-[12px] border border-paper-border bg-paper-cream pl-10 pr-8 text-[12.5px] text-ink outline-none placeholder:text-ink-muted focus:border-brand focus:bg-paper"
+        />
+        {#if searchQuery}
+          <button
+            type="button"
+            class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-secondary hover:text-ink"
+            aria-label="Clear search"
+            on:click={() => (searchQuery = "")}
+          >
+            <X class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        {/if}
+      </div>
+      <div class="grid shrink-0 grid-cols-[1fr_auto] items-center gap-2 sm:flex">
+        <select
+          bind:value={tierFilter}
+          aria-label="Ticket tier"
+          class="h-10 rounded-[12px] border border-paper-border bg-paper px-3 text-[12.5px] font-semibold text-ink-body"
+        >
+          <option value="all">All tiers</option>
+          {#each tierOptions as name}
+            <option value={name}>{name}</option>
+          {/each}
+        </select>
         {#if privateTotal > 0}
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-xl border-0 bg-brand px-4 py-3 text-[13px] font-bold text-white cursor-pointer hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border border-paper-border bg-paper px-3 text-[12.5px] font-bold text-ink hover:bg-paper-cream disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!nextUnshared || sending}
             title={nextUnshared ? "Share the next unshared private ticket" : "All private tickets shared"}
-            aria-label="Share next unshared ticket"
             on:click={shareNext}
           >
-            <Send size={16} aria-hidden="true" />
+            <Send class="h-3.5 w-3.5 text-brand" aria-hidden="true" />
             <span class="hidden sm:inline">Share next</span>
           </button>
         {/if}
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-brand bg-white px-4 py-3 text-[13px] font-bold text-brand cursor-pointer disabled:opacity-60"
-          disabled
-          title="Coming soon"
-        >
-          <Filter size={16} class="text-brand" aria-hidden="true" />
-          Filters
-        </button>
-        <button
-          type="button"
-          class="hidden items-center gap-2 rounded-xl border-0 bg-brand px-4 py-3 text-[13px] font-bold text-white cursor-pointer hover:opacity-90 lg:inline-flex"
+          class="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] bg-brand px-3.5 text-[12.5px] font-bold text-white hover:brightness-95 sm:px-4 font-display"
           on:click={exportCsv}
         >
-          <Download size={16} aria-hidden="true" />
+          <Download class="h-4 w-4" aria-hidden="true" />
           Export
         </button>
       </div>
     </div>
 
     {#if privateTotal > 0}
-      <div
-        class="flex flex-wrap items-center gap-2"
-        role="group"
-        aria-label="Filter by share status"
-      >
-        {#each [{ id: "all", label: "All", count: guests.length }, { id: "not-shared", label: "Not shared", count: privateTotal - sharedTotal }, { id: "shared", label: "Shared", count: sharedTotal }] as chip (chip.id)}
+      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by share status">
+        {#each shareChips as chip (chip.id)}
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold cursor-pointer
-              {shareFilter === chip.id
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold {shareFilter === chip.id
               ? 'border border-brand bg-brand text-white'
-              : 'border border-paper-border bg-white text-ink hover:bg-paper-cream'}"
+              : 'border border-paper-border bg-paper text-ink hover:bg-paper-cream'}"
             aria-pressed={shareFilter === chip.id}
             on:click={() => (shareFilter = chip.id)}
           >
             {chip.label}
-            <span class="opacity-75">{chip.count}</span>
+            <span class="tabular-nums opacity-80">{chip.count}</span>
           </button>
         {/each}
       </div>
     {/if}
 
-    <!-- Mobile guest cards (374:160) -->
     <div class="flex flex-col gap-3 lg:hidden">
-      {#if pageRows.length === 0}
-        <div
-          class="rounded-2xl border border-paper-border bg-white px-4 py-10 text-center text-sm text-ink-secondary shadow-sm"
-        >
+      <div class="flex items-center justify-between gap-3 px-1">
+        <label class="inline-flex items-center gap-2 text-[12px] font-semibold text-ink-body">
+          <input
+            type="checkbox"
+            class="h-4 w-4 accent-brand"
+            checked={allShownSelected}
+            use:setIndeterminate={someShownSelected && !allShownSelected}
+            on:change={toggleAll}
+            disabled={shownCount === 0}
+          />
+          Select all
+        </label>
+        <span class="text-[12px] font-semibold tabular-nums text-ink-secondary">{shownCount} shown</span>
+      </div>
+
+      {#if shownCount === 0}
+        <div class="rounded-[18px] border border-paper-border bg-paper px-4 py-10 text-center text-[13px] text-ink-secondary">
           No guests found.
         </div>
       {:else}
-        {#each pageRows as guest (guest.id)}
-          <div
-            class="flex flex-col gap-3 rounded-2xl border border-paper-border bg-white p-4 shadow-sm"
-          >
-            <div class="flex items-center gap-3">
-              <div
-                class="flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-extrabold
-                  {avatarClass(guest.status)}"
-              >
+        {#each shown as guest (guest.id)}
+          <article class="space-y-2.5 rounded-[18px] border border-paper-border bg-paper p-3.5 shadow-public-card">
+            <div class="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                class="mt-2.5 h-4 w-4 shrink-0 accent-brand"
+                checked={selected.includes(guest.id)}
+                aria-label="Select {guest.name}"
+                on:change={() => toggleOne(guest.id)}
+              />
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-cream text-[11px] font-bold text-ink-body">
                 {initialsFromName(guest.name)}
-              </div>
+              </span>
               <div class="min-w-0 flex-1">
-                <p class="m-0 truncate text-[15px] font-bold text-ink">
-                  {guest.name}
-                </p>
-                <p class="m-0 truncate text-xs text-ink-secondary">
-                  {guest.ticketType || "—"}
-                </p>
-              </div>
-              <div class="flex shrink-0 flex-col items-end gap-1">
-                <span
-                  class="rounded px-2.5 py-1 text-[11px] font-extrabold uppercase
-                    {statusClass(guest.status)}"
-                >
-                  {statusLabel(guest.status)}
-                </span>
                 {#if guest.qrToken}
-                  <GuestSharePill {guest} />
+                  <button
+                    type="button"
+                    class="block max-w-full cursor-pointer truncate text-left text-[14px] font-bold text-ink"
+                    on:click={() => showQr(guest)}
+                  >
+                    {guest.name}
+                  </button>
+                {:else}
+                  <p class="m-0 truncate text-[14px] font-bold text-ink">{guest.name}</p>
+                {/if}
+                {#if contactLine(guest)}
+                  <p class="m-0 truncate text-[12px] text-ink-secondary">{contactLine(guest)}</p>
                 {/if}
               </div>
+              <span class="shrink-0 rounded-md px-2 py-1 text-[10px] font-bold {statusClass(guest.status)}">
+                {statusLabel(guest.status)}
+              </span>
             </div>
-            {#if isPrivateIssued(guest)}
-              <div
-                class="flex flex-wrap items-center gap-2 text-[11px] leading-none"
-              >
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex max-w-[60%] truncate rounded-md px-2 py-0.5 text-[11px] font-bold {tierClass(guest)}">
+                {guest.ticketType || "Ticket"}
+              </span>
+              {#if guest.ticketNumber}
+                <span class="truncate font-mono text-[11px] text-ink-secondary">#{guest.ticketNumber}</span>
+              {/if}
+            </div>
+            {#if guest.qrToken}
+              <div class="flex items-center gap-1.5">
                 <button
                   type="button"
-                  class="border-0 bg-transparent p-0 font-bold text-brand cursor-pointer"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-brand-soft px-2.5 text-[12px] font-bold text-brand"
                   on:click={() => showQr(guest)}
                 >
-                  Show entry QR
+                  <QrCode class="h-3.5 w-3.5" aria-hidden="true" />
+                  Show QR
                 </button>
-                <span class="text-[#6b6b6b]" aria-hidden="true">·</span>
                 <button
                   type="button"
-                  class="border-0 bg-transparent p-0 font-bold text-ink cursor-pointer disabled:opacity-50"
+                  class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-paper-border bg-paper text-ink disabled:opacity-50"
+                  aria-label="Download ticket"
+                  disabled={sending}
+                  on:click={() => startShare(guest, "download")}
+                >
+                  <Download class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-paper-border bg-paper text-ink disabled:opacity-50"
+                  aria-label="Share ticket"
                   disabled={sending}
                   on:click={() => startShare(guest, "share")}
                 >
-                  Share
+                  <Share2 class="h-4 w-4" aria-hidden="true" />
                 </button>
+                <GuestSharePill {guest} />
               </div>
             {/if}
-          </div>
+          </article>
         {/each}
       {/if}
 
-      <!-- Mobile pagination -->
-      <Pagination
-        bind:page={pageIndex}
-        {pageSize}
-        total={filtered.length}
-        label="guests"
-        class="rounded-2xl border border-paper-border bg-[#faf8f5] px-4 py-3"
-      />
+      {#if matchCount > 0}
+        <Pagination
+          bind:page={pageIndex}
+          pageSize={PAGE_SIZE}
+          total={matchCount}
+          label="guests"
+          class="rounded-[16px] border border-paper-border bg-paper px-4 py-3"
+        />
+      {/if}
     </div>
 
-    <!-- Desktop table (527:664) -->
-    <div
-      class="hidden overflow-hidden rounded-xl border border-[#e2e8f0] bg-paper shadow-sm lg:block"
-    >
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[720px] border-collapse text-left text-sm">
-          <thead>
-            <tr class="border-b border-[#e2e8f0] bg-[#faf8f5]">
-              <th
-                class="px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
-                >Guest Name</th
-              >
-              <th
-                class="px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
-                >Email/Phone</th
-              >
-              <th
-                class="px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
-                >Ticket Type</th
-              >
-              <th
-                class="px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
-                >Status</th
-              >
-              <th
-                class="px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-ink-secondary"
-                >Actions</th
-              >
+    <div class="hidden overflow-hidden rounded-[24px] border border-paper-border bg-paper shadow-public-card lg:block">
+      <table class="w-full table-fixed border-collapse text-left">
+        <thead>
+          <tr class="border-b border-paper-border bg-paper-cream/60 text-[11px] font-bold uppercase tracking-[0.04em] text-ink-secondary">
+            <th class="w-[6%] px-3 py-3">
+              <input
+                type="checkbox"
+                class="h-4 w-4 accent-brand"
+                checked={allShownSelected}
+                use:setIndeterminate={someShownSelected && !allShownSelected}
+                aria-label="Select all"
+                disabled={shownCount === 0}
+                on:change={toggleAll}
+              />
+            </th>
+            <th class="w-[24%] px-2 py-3">
+              <button type="button" class="inline-flex cursor-pointer items-center gap-1" on:click={() => toggleSort("name")}>
+                Guest Name
+                {#if sortKey === "name"}
+                  {#if sortDir === "asc"}
+                    <ChevronUp class="h-3.5 w-3.5" aria-hidden="true" />
+                  {:else}
+                    <ChevronDown class="h-3.5 w-3.5" aria-hidden="true" />
+                  {/if}
+                {/if}
+              </button>
+            </th>
+            <th class="w-[20%] px-2 py-3">Contact &amp; Channel</th>
+            <th class="w-[16%] px-2 py-3">Ticket Tier</th>
+            <th class="w-[14%] px-2 py-3">
+              <button type="button" class="inline-flex cursor-pointer items-center gap-1" on:click={() => toggleSort("status")}>
+                Status
+                {#if sortKey === "status"}
+                  {#if sortDir === "asc"}
+                    <ChevronUp class="h-3.5 w-3.5" aria-hidden="true" />
+                  {:else}
+                    <ChevronDown class="h-3.5 w-3.5" aria-hidden="true" />
+                  {/if}
+                {/if}
+              </button>
+            </th>
+            <th class="w-[20%] px-3 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if shownCount === 0}
+            <tr>
+              <td colspan="6" class="px-4 py-10 text-center text-[13px] text-ink-secondary">No guests found.</td>
             </tr>
-          </thead>
-          <tbody>
-            {#if pageRows.length === 0}
-              <tr>
-                <td
-                  colspan="5"
-                  class="px-4 py-10 text-center text-ink-secondary"
-                >
-                  No guests found.
+          {:else}
+            {#each shown as guest (guest.id)}
+              <tr class="border-b border-paper-cream last:border-0">
+                <td class="px-3 py-3">
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4 accent-brand"
+                    checked={selected.includes(guest.id)}
+                    aria-label="Select {guest.name}"
+                    on:change={() => toggleOne(guest.id)}
+                  />
                 </td>
-              </tr>
-            {:else}
-              {#each pageRows as guest, i (guest.id)}
-                <tr
-                  class="border-b border-[#e2e8f0] last:border-0
-                    {i % 2 === 0 ? 'bg-[#f8fafc]' : 'bg-white'}"
-                >
-                  <td class="px-4 py-3 text-[13px] font-bold text-ink"
-                    >{guest.name}</td
-                  >
-                  <td class="px-4 py-3 text-[13px] font-medium text-ink-secondary"
-                    >{contactLine(guest)}</td
-                  >
-                  <td class="px-4 py-3 text-[13px] font-semibold text-ink"
-                    >{guest.ticketType}</td
-                  >
-                  <td class="px-4 py-3">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span
-                        class="inline-flex rounded px-2.5 py-1 text-[11px] font-extrabold
-                          {statusClass(guest.status)}"
-                      >
-                        {statusLabel(guest.status)}
-                      </span>
+                <td class="px-2 py-3">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-cream text-[11px] font-bold text-ink-body">
+                      {initialsFromName(guest.name)}
+                    </span>
+                    <div class="min-w-0">
                       {#if guest.qrToken}
-                        <GuestSharePill {guest} />
-                      {/if}
-                    </div>
-                  </td>
-                  <td class="px-4 py-3">
-                    {#if isPrivateIssued(guest)}
-                      <div class="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          class="rounded-lg bg-brand/10 px-2 py-1.5 text-[12px] font-bold text-brand cursor-pointer hover:bg-brand/15"
+                          class="block max-w-full cursor-pointer truncate text-left text-[13px] font-bold text-ink hover:text-brand"
                           on:click={() => showQr(guest)}
                         >
-                          Show entry QR
+                          {guest.name}
                         </button>
-                        <span class="text-[12px] text-[#e2e8f0]" aria-hidden="true"
-                          >|</span
-                        >
-                        <button
-                          type="button"
-                          class="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1.5 text-[12px] font-bold text-ink cursor-pointer hover:bg-white disabled:opacity-50"
-                          disabled={sending}
-                          on:click={() => startShare(guest, "share")}
-                        >
-                          Share
-                        </button>
-                      </div>
-                    {:else}
-                      <span class="text-[13px] text-ink-secondary"
-                        >No pending actions</span
-                      >
+                      {:else}
+                        <p class="m-0 truncate text-[13px] font-bold text-ink">{guest.name}</p>
+                      {/if}
+                      {#if guest.ticketNumber}
+                        <p class="m-0 truncate font-mono text-[11px] text-ink-muted">#{guest.ticketNumber}</p>
+                      {/if}
+                    </div>
+                  </div>
+                </td>
+                <td class="px-2 py-3">
+                  <p class="m-0 truncate text-[12.5px] text-ink">{contactLine(guest) || "No contact"}</p>
+                  {#if channelLabel(guest)}
+                    <p class="m-0 truncate text-[11px] text-ink-muted">{channelLabel(guest)}</p>
+                  {/if}
+                </td>
+                <td class="px-2 py-3">
+                  <span class="inline-flex max-w-full truncate rounded-md px-2 py-0.5 text-[11px] font-bold {tierClass(guest)}">
+                    {guest.ticketType || "Ticket"}
+                  </span>
+                </td>
+                <td class="px-2 py-3">
+                  <div class="flex flex-col items-start gap-1">
+                    <span class="rounded-md px-2 py-0.5 text-[10px] font-bold {statusClass(guest.status)}">
+                      {statusLabel(guest.status)}
+                    </span>
+                    {#if guest.qrToken}
+                      <GuestSharePill {guest} />
                     {/if}
-                  </td>
-                </tr>
-              {/each}
-            {/if}
-          </tbody>
-        </table>
-      </div>
-
-      <Pagination
-        bind:page={pageIndex}
-        {pageSize}
-        total={filtered.length}
-        label="guests"
-        class="border-t border-[#e2e8f0] bg-[#faf8f5] px-4 py-3"
-      />
+                  </div>
+                </td>
+                <td class="px-3 py-3">
+                  {#if guest.qrToken}
+                    <div class="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        class="inline-flex h-8 cursor-pointer items-center rounded-lg bg-brand-soft px-2.5 text-[12px] font-bold text-brand"
+                        on:click={() => showQr(guest)}
+                      >
+                        Show QR
+                      </button>
+                      <button
+                        type="button"
+                        class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-paper-border bg-paper disabled:opacity-50"
+                        aria-label="Download ticket"
+                        disabled={sending}
+                        on:click={() => startShare(guest, "download")}
+                      >
+                        <Download class="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-paper-border bg-paper disabled:opacity-50"
+                        aria-label="Share ticket"
+                        disabled={sending}
+                        on:click={() => startShare(guest, "share")}
+                      >
+                        <Share2 class="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  {:else}
+                    <p class="m-0 text-right text-[12px] text-ink-muted">No pending actions</p>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          {/if}
+        </tbody>
+      </table>
+      {#if matchCount > 0}
+        <Pagination
+          bind:page={pageIndex}
+          pageSize={PAGE_SIZE}
+          total={matchCount}
+          label="guests"
+          class="border-t border-paper-border bg-paper-cream/60 px-6 py-3.5"
+        />
+      {/if}
     </div>
   </div>
 
