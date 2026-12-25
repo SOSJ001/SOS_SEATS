@@ -102,6 +102,8 @@ export type HoldRow = {
   payment_code_id: string | null;
   order_id: string | null;
   amount: number | string;
+  selected_tickets: unknown;
+  payment_method: string;
 };
 
 /**
@@ -113,7 +115,8 @@ export async function findHoldForPaymentCode(
   holdIdFromMetadata?: string | null
 ): Promise<HoldRow | null> {
   const db = getServerSupabase();
-  const columns = "id, event_id, buyer_id, status, paid, payment_code_id, order_id, amount";
+  const columns =
+    "id, event_id, buyer_id, status, paid, payment_code_id, order_id, amount, selected_tickets, payment_method";
   const { data } = await db
     .from("checkout_holds")
     .select(columns)

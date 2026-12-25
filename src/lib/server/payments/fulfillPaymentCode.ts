@@ -108,25 +108,22 @@ export async function fulfillPaymentCode(input: {
     };
   }
 
-  if (!metadata?.event_id || !metadata?.selected_tickets) {
+  // Webhook processed/completed payloads omit metadata, so look up the hold
+  // first, then fetch the Monime code for hold_id or legacy selected_tickets.
+  let hold = await findHoldForPaymentCode(paymentCodeId, null);
+
+  if (!hold || !metadata?.event_id || !metadata?.hold_id) {
     const remote = await fetchPaymentCodeFromMonime(paymentCodeId);
     if (remote) {
-      data = remote;
+      data = data || remote;
       metadata = asRecord(remote.metadata) || metadata;
+      if (data && !data.amount && remote.amount) {
+        data = { ...data, amount: remote.amount };
+      }
     }
   }
 
-  if (!metadata) {
-    return {
-      ok: true,
-      orderId: "",
-      orderNumber: "",
-      skipped: true,
-      reason: "missing_metadata",
-    };
-  }
-
-  if (metadata.purpose === "private_issue") {
+  if (metadata?.purpose === "private_issue") {
     return {
       ok: true,
       orderId: "",
@@ -136,29 +133,48 @@ export async function fulfillPaymentCode(input: {
     };
   }
 
-  const eventId = String(metadata.event_id || "").trim();
-  const selectedTickets = parseSelectedTickets(metadata.selected_tickets);
+  if (!hold) {
+    hold = await findHoldForPaymentCode(
+      paymentCodeId,
+      metadata?.hold_id ? String(metadata.hold_id) : null
+    );
+  }
+
+  const eventId = String(hold?.event_id || metadata?.event_id || "").trim();
+  const selectedTickets =
+    parseSelectedTickets(hold?.selected_tickets) ||
+    parseSelectedTickets(metadata?.selected_tickets);
+  const looksLikeMarketplace = Boolean(
+    hold || metadata?.hold_id || metadata?.event_id
+  );
+
   if (!eventId || !selectedTickets) {
+    if (looksLikeMarketplace) {
+      return {
+        ok: false,
+        error: "Paid marketplace code is missing its ticket hold",
+        status: 500,
+      };
+    }
     return {
       ok: true,
       orderId: "",
       orderNumber: "",
       skipped: true,
-      reason: "not_marketplace",
+      reason: metadata ? "not_marketplace" : "missing_metadata",
     };
   }
 
   const paymentMethod = String(
-    metadata.payment_method || "orange_money"
+    hold?.payment_method || metadata?.payment_method || "orange_money"
   ).trim();
-  const buyerId = metadata.buyer_id ? String(metadata.buyer_id) : "";
-  const buyerName = String(metadata.buyer_name || "Guest User");
-  const phone = metadata.phone ? String(metadata.phone) : undefined;
-
-  const hold = await findHoldForPaymentCode(
-    paymentCodeId,
-    metadata.hold_id ? String(metadata.hold_id) : null
-  );
+  const buyerId = hold?.buyer_id
+    ? String(hold.buyer_id)
+    : metadata?.buyer_id
+      ? String(metadata.buyer_id)
+      : "";
+  const buyerName = String(metadata?.buyer_name || "Guest User");
+  const phone = metadata?.phone ? String(metadata.phone) : undefined;
   const completeHold = async (orderId: string) => {
     if (hold && (hold.status !== "completed" || hold.order_id !== orderId)) {
       await updateHold(hold.id, {
@@ -217,10 +233,13 @@ export async function fulfillPaymentCode(input: {
   const amountCents =
     asRecord(asRecord(data?.progress)?.totalPaymentSum)?.value ??
     asRecord(data?.amount)?.value;
+  const holdAmount = hold?.amount != null ? Number(hold.amount) : NaN;
   const totalAmount =
     typeof amountCents === "number"
       ? amountCents / 100
-      : Number(metadata.total_with_fee || metadata.total_amount || 0);
+      : Number.isFinite(holdAmount)
+        ? holdAmount
+        : Number(metadata?.total_with_fee || metadata?.total_amount || 0);
 
   const result = await claimTickets(
     eventId,

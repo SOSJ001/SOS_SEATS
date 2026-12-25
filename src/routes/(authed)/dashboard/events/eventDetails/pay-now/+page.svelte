@@ -56,7 +56,7 @@
       };
 
       const paymentCode = await monimeService.createPaymentCode(
-        `${event.title} — Private issue × ${qty}`,
+        `${event.title} - Private issue x ${qty}`.slice(0, 64),
         {
           currency: "SLE",
           value: chargeCents,

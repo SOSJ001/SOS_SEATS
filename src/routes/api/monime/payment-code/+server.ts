@@ -91,6 +91,61 @@ function expiresInSeconds(code: Record<string, unknown> | null): number | undefi
   return seconds;
 }
 
+const MONIME_META_VALUE_MAX = 100;
+
+function clipMeta(value: unknown, max = MONIME_META_VALUE_MAX): string {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+/** Short marketplace metadata for Monime. Ticket JSON stays on the hold. */
+function marketplaceMonimeMetadata(input: {
+  eventId: string;
+  holdId: string;
+  buyerId: string;
+  paymentMethod: string;
+  buyerName?: unknown;
+  phone?: unknown;
+}): Record<string, string> {
+  const metadata: Record<string, string> = {
+    event_id: input.eventId,
+    hold_id: input.holdId,
+    buyer_id: input.buyerId,
+    payment_method: input.paymentMethod,
+  };
+  const buyerName = clipMeta(input.buyerName);
+  if (buyerName) metadata.buyer_name = buyerName;
+  const phone = clipMeta(input.phone);
+  if (phone) metadata.phone = phone;
+  return metadata;
+}
+
+/** Private-issue keys Monime still needs at fulfill time. */
+function privateIssueMonimeMetadata(input: {
+  eventId: string;
+  buyerId: string;
+  qty: string;
+  feeEach: string;
+  feeTotal: string;
+  paymentMethod: string;
+  eventName?: unknown;
+  phone?: unknown;
+}): Record<string, string> {
+  const metadata: Record<string, string> = {
+    purpose: "private_issue",
+    event_id: input.eventId,
+    buyer_id: input.buyerId,
+    qty: input.qty,
+    fee_each: input.feeEach,
+    fee_total: input.feeTotal,
+    payment_method: input.paymentMethod,
+  };
+  const eventName = clipMeta(input.eventName);
+  if (eventName) metadata.event_name = eventName;
+  const phone = clipMeta(input.phone);
+  if (phone) metadata.phone = phone;
+  return metadata;
+}
+
 export const POST: RequestHandler = async ({ request, locals }) => {
   const userId = locals.userId;
   if (!userId) {
@@ -270,7 +325,27 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       }
     }
 
-    const result = await createPaymentCode({ ...body, metadata });
+    const monimeMetadata = isPrivateIssue
+      ? privateIssueMonimeMetadata({
+          eventId: privateIssue?.eventId || String(metadata.event_id || ""),
+          buyerId: userId,
+          qty: String(metadata.qty || ""),
+          feeEach: String(metadata.fee_each || ""),
+          feeTotal: String(metadata.fee_total || ""),
+          paymentMethod,
+          eventName: metadata.event_name,
+          phone: metadata.phone,
+        })
+      : marketplaceMonimeMetadata({
+          eventId: String(metadata.event_id || ""),
+          holdId: String(holdId || metadata.hold_id || ""),
+          buyerId: userId,
+          paymentMethod,
+          buyerName: body.metadata?.buyer_name,
+          phone: body.metadata?.phone,
+        });
+
+    const result = await createPaymentCode({ ...body, metadata: monimeMetadata });
 
     if (!result.ok) {
       if (holdId) {

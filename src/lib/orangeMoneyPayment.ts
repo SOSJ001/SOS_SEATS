@@ -45,9 +45,6 @@ export async function handleMobileMoneyPaymentWithCode(
       return { success: false, error: "Invalid amount" };
     }
 
-    // Calculate platform fees (disabled)
-    let totalPlatformFee = 0;
-
     // Calculate base total (ticket price only; no platform fee)
     const baseTotal = purchaseData.totalAmount;
 
@@ -68,9 +65,14 @@ export async function handleMobileMoneyPaymentWithCode(
     const ticketNames = purchaseData.ticketDetails
       .map((t) => t.name)
       .join(", ");
-    const paymentCodeName = `${eventName} - ${ticketNames}`;
+    const paymentCodeName = `${eventName} - ${ticketNames}`.slice(0, 64);
+    const selectedTickets = Object.fromEntries(
+      Object.entries(purchaseData.selectedTickets).filter(
+        ([, quantity]) => Number(quantity) > 0
+      )
+    );
 
-    // Create payment code
+    // Create payment code. Ticket JSON stays on our API for quote and hold.
     const paymentCode = await monimeService.createPaymentCode(
       paymentCodeName,
       {
@@ -80,21 +82,12 @@ export async function handleMobileMoneyPaymentWithCode(
       authorizedProviders,
       {
         event_id: purchaseData.eventId,
-        event_name: purchaseData.eventName || "SOS SEATS",
         buyer_name: purchaseData.buyerInfo.name,
-        buyer_wallet: purchaseData.buyerInfo.wallet_address || "guest",
         payment_method: paymentMethod,
         ...(purchaseData.buyerInfo.phone
           ? { phone: purchaseData.buyerInfo.phone }
           : {}),
-        total_tickets: purchaseData.ticketDetails.length.toString(),
-        total_amount: purchaseData.totalAmount.toString(),
-        platform_fee: totalPlatformFee.toString(),
-        processing_fee: (totalAmountWithFee - baseTotal).toFixed(2),
-        base_total: baseTotal.toFixed(2),
-        total_with_fee: totalAmountWithFee.toString(),
-        ticket_details: JSON.stringify(purchaseData.ticketDetails),
-        selected_tickets: JSON.stringify(purchaseData.selectedTickets),
+        selected_tickets: JSON.stringify(selectedTickets),
       },
       `sos_seats_${purchaseData.eventId}_${Date.now()}`
     );
