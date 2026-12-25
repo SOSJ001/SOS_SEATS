@@ -25,6 +25,53 @@ export type CreatePaymentCodeResult =
       isInfrastructureError?: boolean;
     };
 
+const MONIME_NAME_MIN = 3;
+const MONIME_NAME_MAX = 64;
+const MONIME_REFERENCE_MAX = 64;
+const MONIME_META_VALUE_MAX = 100;
+const OMIT_META_KEYS = new Set(["selected_tickets", "ticket_details"]);
+const TRUNCATE_META_KEYS = new Set(["buyer_name", "event_name", "phone"]);
+
+function clip(value: string, max: number): string {
+  return value.length > max ? value.slice(0, max) : value;
+}
+
+function sanitizePaymentCodeName(name: unknown): string {
+  const trimmed = String(name || "").trim() || "SOS SEATS";
+  const clipped = clip(trimmed, MONIME_NAME_MAX);
+  return clipped.length >= MONIME_NAME_MIN ? clipped : "SOS SEATS";
+}
+
+function sanitizeReference(reference: unknown): string | undefined {
+  if (reference == null) return undefined;
+  const value = String(reference).trim();
+  if (!value) return undefined;
+  return clip(value, MONIME_REFERENCE_MAX);
+}
+
+function sanitizeMetadata(
+  input: Record<string, unknown> | undefined
+): { ok: true; metadata: Record<string, string> } | { ok: false; error: string } {
+  const metadata: Record<string, string> = { source: "sos_seats" };
+  for (const [key, raw] of Object.entries(input || {})) {
+    if (OMIT_META_KEYS.has(key) || raw == null) continue;
+    if (typeof raw === "object") continue;
+    let value = String(raw).trim();
+    if (!value) continue;
+    if (value.length > MONIME_META_VALUE_MAX) {
+      if (!TRUNCATE_META_KEYS.has(key)) {
+        return {
+          ok: false,
+          error: `Metadata value for ${key} is longer than ${MONIME_META_VALUE_MAX} characters`,
+        };
+      }
+      value = value.slice(0, MONIME_META_VALUE_MAX);
+    }
+    metadata[key] = value;
+  }
+  return { ok: true, metadata };
+}
+
 export async function createPaymentCode(
   input: CreatePaymentCodeInput
 ): Promise<CreatePaymentCodeResult> {
@@ -37,18 +84,27 @@ export async function createPaymentCode(
     };
   }
 
+  const sanitizedMetadata = sanitizeMetadata({
+    source: "sos_seats",
+    ...(input.metadata || {}),
+  });
+  if (!sanitizedMetadata.ok) {
+    return {
+      ok: false,
+      error: sanitizedMetadata.error,
+      status: 400,
+    };
+  }
+
   const paymentCodeRequest = {
-    name: input.name,
+    name: sanitizePaymentCodeName(input.name),
     mode: input.mode || "one_time",
     amount: input.amount,
     duration: input.duration || "30m",
     enable: true,
     authorizedProviders: input.authorizedProviders || [],
-    reference: input.reference,
-    metadata: {
-      source: "sos_seats",
-      ...input.metadata,
-    },
+    reference: sanitizeReference(input.reference),
+    metadata: sanitizedMetadata.metadata,
   };
 
   const maxRetries = 3;
