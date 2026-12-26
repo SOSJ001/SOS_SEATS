@@ -1,1 +1,3 @@
+https://sosseats.netlify.app/api/monime/webhook  https://sosseats.app/api/monime/webhook  200!
+https://sosseats.netlify.app/api/telegram/webhook  https://sosseats.app/api/telegram/webhook  200!
 https://sosseats.netlify.app/* https://sosseats.app/:splat 301!
