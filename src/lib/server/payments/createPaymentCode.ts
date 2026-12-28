@@ -11,6 +11,7 @@ export type CreatePaymentCodeInput = {
   mode?: "one_time" | "recurrent";
   duration?: string;
   authorizedProviders?: string[];
+  authorizedPhoneNumber?: string;
   metadata?: Record<string, unknown>;
   reference?: string;
 };
@@ -96,13 +97,26 @@ export async function createPaymentCode(
     };
   }
 
+  const isPrivateIssue =
+    String(input.metadata?.purpose || "").trim() === "private_issue";
+  const authorizedPhoneNumber = isPrivateIssue
+    ? ""
+    : String(input.authorizedPhoneNumber || "").trim();
+  const authorizedProviders = Array.isArray(input.authorizedProviders)
+    ? input.authorizedProviders.filter((id) => String(id || "").trim())
+    : [];
   const paymentCodeRequest = {
     name: sanitizePaymentCodeName(input.name),
     mode: input.mode || "one_time",
     amount: input.amount,
     duration: input.duration || "30m",
     enable: true,
-    authorizedProviders: input.authorizedProviders || [],
+    // Live Monime rejects any authorizedProviders value, including ["m17"],
+    // when authorizedPhoneNumber is present. Omit the field for locked codes.
+    ...(!authorizedPhoneNumber && authorizedProviders.length
+      ? { authorizedProviders }
+      : {}),
+    ...(authorizedPhoneNumber ? { authorizedPhoneNumber } : {}),
     reference: sanitizeReference(input.reference),
     metadata: sanitizedMetadata.metadata,
   };

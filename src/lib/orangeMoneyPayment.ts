@@ -1,6 +1,7 @@
 // Orange Money payment handler using Monime API
 import { monimeService } from "./monime.js";
 import { calculateBookingFee } from "./fees.js";
+import { formatSlPhone } from "./slPhone";
 
 export { calculateWithdrawalFee } from "./fees.js";
 
@@ -72,6 +73,16 @@ export async function handleMobileMoneyPaymentWithCode(
       )
     );
 
+    const authorizedPhoneNumber = formatSlPhone(
+      purchaseData.buyerInfo.phone || ""
+    );
+    if (!authorizedPhoneNumber) {
+      return {
+        success: false,
+        error: "Enter a valid Sierra Leone mobile money number.",
+      };
+    }
+
     // Create payment code. Ticket JSON stays on our API for quote and hold.
     const paymentCode = await monimeService.createPaymentCode(
       paymentCodeName,
@@ -84,12 +95,11 @@ export async function handleMobileMoneyPaymentWithCode(
         event_id: purchaseData.eventId,
         buyer_name: purchaseData.buyerInfo.name,
         payment_method: paymentMethod,
-        ...(purchaseData.buyerInfo.phone
-          ? { phone: purchaseData.buyerInfo.phone }
-          : {}),
+        phone: authorizedPhoneNumber,
         selected_tickets: JSON.stringify(selectedTickets),
       },
-      `sos_seats_${purchaseData.eventId}_${Date.now()}`
+      `sos_seats_${purchaseData.eventId}_${Date.now()}`,
+      authorizedPhoneNumber
     );
 
     return {

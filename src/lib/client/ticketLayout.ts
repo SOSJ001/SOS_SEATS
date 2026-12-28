@@ -159,6 +159,17 @@ export function formatSharedAt(value: string | null | undefined): string {
   });
 }
 
+/** "TKT-A1B2…Z9Y8" for long ticket numbers. Numbers up to 16 characters stay as they are. */
+export function shortTicketNumber(value: string | null | undefined): string {
+  const raw = String(value || "").replace(/^#/, "").trim();
+  if (raw.length <= 16) return raw;
+  const dash = raw.indexOf("-");
+  const prefix = dash > 0 && dash <= 4 ? raw.slice(0, dash) : "";
+  const body = (prefix ? raw.slice(dash + 1) : raw).replace(/-/g, "").toUpperCase();
+  const short = `${body.slice(0, 4)}…${body.slice(-4)}`;
+  return prefix ? `${prefix.toUpperCase()}-${short}` : short;
+}
+
 /** Last 4 characters only, so a screenshot cannot rebuild the entry QR. */
 export function maskTicketNumber(value: string | null | undefined): string {
   const raw = String(value || "").replace(/^#/, "").trim();

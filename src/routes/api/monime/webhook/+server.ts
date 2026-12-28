@@ -6,6 +6,8 @@ import {
   fulfillPaymentCode,
   getMonimeWebhookSecret,
   markPaymentCodeEnded,
+  rememberReceiptKeysFromPayment,
+  rememberResolvedReceiptKeys,
   verifyMonimeWebhookSignature,
 } from "$lib/server/payments";
 
@@ -42,12 +44,30 @@ export const POST: RequestHandler = async ({ request }) => {
 
   const event = payload.event as { name?: string; id?: string } | undefined;
   const eventName = event?.name || "";
+  const object = payload.object as { id?: string } | undefined;
+  const data = (payload.data as Record<string, unknown> | undefined) || null;
+
+  if (eventName.startsWith("payment.") && !eventName.startsWith("payment_code.")) {
+    const paymentId =
+      (typeof object?.id === "string" && object.id) ||
+      (typeof data?.id === "string" && data.id) ||
+      "";
+    try {
+      if (paymentId) await rememberReceiptKeysFromPayment(paymentId);
+      return json({ success: true, event: eventName, receiptOnly: true });
+    } catch (error) {
+      console.error(
+        "Monime payment receipt capture failed:",
+        error instanceof Error ? error.message : error
+      );
+      return json({ success: false, error: "Payment receipt capture failed" }, { status: 500 });
+    }
+  }
+
   if (!eventName.startsWith("payment_code.")) {
     return json({ success: true, ignored: true, event: eventName });
   }
 
-  const object = payload.object as { id?: string } | undefined;
-  const data = (payload.data as Record<string, unknown> | undefined) || null;
   const paymentCodeId =
     (typeof object?.id === "string" && object.id) ||
     (typeof data?.id === "string" && data.id) ||
@@ -79,6 +99,14 @@ export const POST: RequestHandler = async ({ request }) => {
     if (!metadata?.purpose && !metadata?.event_id) {
       const remote = await fetchPaymentCodeFromMonime(paymentCodeId);
       metadata = (remote?.metadata as Record<string, unknown> | undefined) ?? metadata;
+    }
+
+    if (data) {
+      await rememberResolvedReceiptKeys(
+        paymentCodeId,
+        data,
+        metadata?.payment_method ? String(metadata.payment_method) : null
+      );
     }
 
     if (metadata?.purpose === "private_issue") {

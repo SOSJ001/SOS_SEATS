@@ -57,6 +57,14 @@
       role: "attendee",
     },
     {
+      id: "find-tickets",
+      label: "Find your tickets",
+      mobileLabel: "Find your tickets",
+      href: "/find-your-tickets",
+      icon: "search",
+      sub: "Look up a mobile money receipt",
+    },
+    {
       id: "organiser",
       label: "Organiser",
       mobileLabel: "Organiser",
@@ -110,7 +118,7 @@
   </span>
 
   <!-- desktop nav -->
-  <nav class="hidden md:flex items-center gap-8" aria-label="Primary">
+  <nav class="hidden lg:flex items-center gap-8" aria-label="Primary">
     {#each primary as item}
       {@const active = isActive(item)}
       <a
@@ -121,8 +129,7 @@
     {/each}
 
     {#if !isLoggedIn}
-      <button type="button" class={signIn} on:click={openSignIn}>Sign In</button
-      >
+      <button type="button" class={signIn} on:click={openSignIn}>Sign In</button>
     {:else}
       <button
         type="button"
@@ -135,12 +142,12 @@
   </nav>
 
   <!-- mobile nav button -->
-  <nav class="flex md:hidden items-center gap-4" aria-label="Menu">
+  <nav class="flex lg:hidden items-center gap-4" aria-label="Menu">
     <MobileMenuButton on:click={() => (menuOpen = true)} />
   </nav>
 </header>
 
-<MobileNavDrawer bind:open={menuOpen} hideFrom="md">
+<MobileNavDrawer bind:open={menuOpen} hideFrom="lg">
   <svelte:fragment slot="profile">
     {#if isLoggedIn}
       <MobileNavProfile

@@ -8,8 +8,14 @@ import {
   claimTickets,
   findOrderByTransactionHash,
 } from "$lib/server/tickets";
-import { getMonimeCredentials } from "./monimeEnv";
 import { findHoldForPaymentCode, updateHold } from "./checkoutHolds";
+import { fetchPaymentCodeFromMonime } from "./fetchPaymentCode";
+import {
+  rememberResolvedReceiptKeys,
+  resolveAndAttachReceiptKeys,
+} from "./receiptKeys";
+
+export { fetchPaymentCodeFromMonime } from "./fetchPaymentCode";
 
 export type FulfillPaymentCodeResult =
   | {
@@ -45,28 +51,6 @@ export function parseSelectedTickets(raw: unknown): Record<string, number> | nul
     if (Number.isFinite(n) && n > 0) out[id] = n;
   }
   return Object.keys(out).length ? out : null;
-}
-
-export async function fetchPaymentCodeFromMonime(
-  codeId: string
-): Promise<Record<string, unknown> | null> {
-  const creds = getMonimeCredentials();
-  if (!creds) return null;
-  const response = await fetch(
-    `https://api.monime.io/v1/payment-codes/${encodeURIComponent(codeId)}`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${creds.apiKey}`,
-        "Monime-Space-Id": creds.spaceId,
-        "Monime-Version": "caph.2025-08-23",
-      },
-    }
-  );
-  if (!response.ok) return null;
-  const json = await response.json().catch(() => null);
-  const result = asRecord(json)?.result ?? json;
-  return asRecord(result);
 }
 
 async function attachBuyerId(
@@ -120,7 +104,18 @@ export async function fulfillPaymentCode(input: {
       if (data && !data.amount && remote.amount) {
         data = { ...data, amount: remote.amount };
       }
+      if (data && !data.processedPaymentData && remote.processedPaymentData) {
+        data = { ...data, processedPaymentData: remote.processedPaymentData };
+      }
     }
+  }
+
+  if (data) {
+    await rememberResolvedReceiptKeys(
+      paymentCodeId,
+      data,
+      metadata?.payment_method ? String(metadata.payment_method) : null
+    );
   }
 
   if (metadata?.purpose === "private_issue") {
@@ -185,6 +180,14 @@ export async function fulfillPaymentCode(input: {
       });
     }
   };
+  const succeed = async (orderId: string, orderNumber: string) => {
+    await resolveAndAttachReceiptKeys(orderId, data, paymentCodeId);
+    return {
+      ok: true as const,
+      orderId,
+      orderNumber,
+    };
+  };
 
   // Idempotency: payment code id only (stable across processed + completed)
   const existing = await findOrderByTransactionHash(
@@ -197,11 +200,7 @@ export async function fulfillPaymentCode(input: {
       await attachBuyerId(existing.id, buyerId, paymentMethod);
     }
     await completeHold(existing.id);
-    return {
-      ok: true,
-      orderId: existing.id,
-      orderNumber: existing.order_number,
-    };
+    return succeed(existing.id, existing.order_number);
   }
 
   // Also try orange_money if RPC hardcodes that method historically
@@ -216,11 +215,7 @@ export async function fulfillPaymentCode(input: {
         await attachBuyerId(existingOm.id, buyerId, paymentMethod);
       }
       await completeHold(existingOm.id);
-      return {
-        ok: true,
-        orderId: existingOm.id,
-        orderNumber: existingOm.order_number,
-      };
+      return succeed(existingOm.id, existingOm.order_number);
     }
   }
 
@@ -266,11 +261,7 @@ export async function fulfillPaymentCode(input: {
       await attachBuyerId(result.orderId, buyerId, paymentMethod);
     }
     await completeHold(result.orderId);
-    return {
-      ok: true,
-      orderId: result.orderId,
-      orderNumber: result.orderNumber,
-    };
+    return succeed(result.orderId, result.orderNumber);
   }
 
   // Concurrent webhook race: re-lookup
@@ -284,11 +275,7 @@ export async function fulfillPaymentCode(input: {
       await attachBuyerId(raced.id, buyerId, paymentMethod);
     }
     await completeHold(raced.id);
-    return {
-      ok: true,
-      orderId: raced.id,
-      orderNumber: raced.order_number,
-    };
+    return succeed(raced.id, raced.order_number);
   }
 
   const racedOm = await findOrderByTransactionHash(
@@ -301,11 +288,7 @@ export async function fulfillPaymentCode(input: {
       await attachBuyerId(racedOm.id, buyerId, paymentMethod);
     }
     await completeHold(racedOm.id);
-    return {
-      ok: true,
-      orderId: racedOm.id,
-      orderNumber: racedOm.order_number,
-    };
+    return succeed(racedOm.id, racedOm.order_number);
   }
 
   const error = result.error || "Fulfill failed";

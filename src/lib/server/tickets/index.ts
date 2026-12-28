@@ -293,6 +293,98 @@ export async function resolveOwnedQrToken(
   return guest?.qr_token ? String(guest.qr_token) : "";
 }
 
+/**
+ * QR token for an order whose ownership was already checked.
+ * Guest tickets may not have a signed-in owner_user_id.
+ */
+export async function resolveOrderQrToken(
+  items: Array<{ guest_id?: string | null }> | null | undefined
+): Promise<string> {
+  const owned = (items || []).find((item) => item.guest_id);
+  if (!owned?.guest_id) return "";
+  const db = getServerSupabase();
+  const { data: guest } = await db
+    .from("guests")
+    .select("qr_token")
+    .eq("id", owned.guest_id)
+    .maybeSingle();
+  return guest?.qr_token ? String(guest.qr_token) : "";
+}
+
+export type SuccessDownloadTicket = {
+  ticketNumber: string;
+  qrPayload: string;
+  ticketTypeName: string;
+};
+
+/**
+ * Tickets a success-page viewer may download. Ownership is already checked
+ * on the order. Signed-in viewers get tickets they currently hold; guest
+ * checkout viewers get every ticket on that order.
+ */
+export async function loadSuccessDownloadTickets(
+  items:
+    | Array<{
+        guest_id?: string | null;
+        owner_user_id?: string | null;
+        ticket_type_id?: string | null;
+        ticket_type_name?: string | null;
+      }>
+    | null
+    | undefined,
+  options: {
+    userId?: string | null;
+    guestCheckout?: boolean;
+    typeNameById?: Record<string, string>;
+  } = {}
+): Promise<SuccessDownloadTicket[]> {
+  const typeNameById = options.typeNameById || {};
+  const list = items || [];
+  const owned = options.guestCheckout
+    ? list.filter((item) => item.guest_id)
+    : list.filter(
+        (item) =>
+          item.guest_id &&
+          (!options.userId || item.owner_user_id === options.userId)
+      );
+  const ownersUnset =
+    !options.guestCheckout &&
+    owned.length === 0 &&
+    list.every((item) => !item.owner_user_id);
+  const eligible = ownersUnset
+    ? list.filter((item) => item.guest_id)
+    : owned;
+  const guestIds = [
+    ...new Set(eligible.map((item) => item.guest_id).filter(Boolean)),
+  ] as string[];
+  if (guestIds.length === 0) return [];
+
+  const db = getServerSupabase();
+  const { data: guests } = await db
+    .from("guests")
+    .select("id, ticket_number, qr_token")
+    .in("id", guestIds);
+  const byId = new Map(
+    (guests || []).map((guest) => [String(guest.id), guest])
+  );
+
+  return eligible
+    .map((item) => {
+      const guest = byId.get(String(item.guest_id));
+      const qrPayload = guest?.qr_token ? String(guest.qr_token) : "";
+      if (!qrPayload) return null;
+      return {
+        ticketNumber: guest?.ticket_number ? String(guest.ticket_number) : "",
+        qrPayload,
+        ticketTypeName:
+          item.ticket_type_name ||
+          (item.ticket_type_id ? typeNameById[item.ticket_type_id] : "") ||
+          "Ticket",
+      };
+    })
+    .filter((ticket): ticket is SuccessDownloadTicket => Boolean(ticket));
+}
+
 export type MyTicketStatus =
   | "VALID"
   | "CHECKED IN"

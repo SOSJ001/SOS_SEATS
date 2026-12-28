@@ -41,7 +41,9 @@
   let ready = false;
   let paymentMethod = "orange_money";
   let phone = "";
+  let buyerName = "";
   let creating = false;
+  $: guestCheckout = Boolean(data?.guest);
 
   /** @type {null | {
    *   paymentCodeId: string,
@@ -113,6 +115,7 @@
           selectedTickets,
           paymentMethod,
           phone: phone.trim(),
+          buyerName: buyerName.trim(),
         })
       );
     } catch {
@@ -234,13 +237,20 @@
     if (cancelingPayment || !pendingPayment || isProcessingPayment) return;
     cancelingPayment = true;
     const codeId = pendingPayment.paymentCodeId;
-    stopPolling();
     try {
       if (codeId) {
         await monimeService.cancelPaymentCode(codeId);
       }
-    } catch {
-      /* code may already be used or expired */
+    } catch (err) {
+      cancelingPayment = false;
+      showToast(
+        "error",
+        "Could not cancel",
+        err instanceof Error
+          ? err.message
+          : "This payment code is still active. Finish it or wait for it to expire."
+      );
+      return;
     }
     clearPending();
     showToast(
@@ -291,7 +301,9 @@
     return {
       ok: false,
       error:
-        "Payment received but tickets are still being created. Sign in later to see My Tickets.",
+        guestCheckout
+          ? "Payment received but tickets are still being created. Keep this page open."
+          : "Payment received but tickets are still being created. Sign in later to see My Tickets.",
     };
   }
 
@@ -419,6 +431,9 @@
       if (typeof parsed.phone === "string" && parsed.phone) {
         phone = parsed.phone;
       }
+      if (typeof parsed.buyerName === "string" && parsed.buyerName) {
+        buyerName = parsed.buyerName;
+      }
 
       ready = true;
     } catch {
@@ -461,6 +476,11 @@
   async function handleGenerate() {
     if (creating || !event || pendingPayment) return;
 
+    if (guestCheckout && buyerName.trim().length < 2) {
+      showToast("error", "Name required", "Enter your name to continue.");
+      return;
+    }
+
     if (!phone.trim()) {
       showToast(
         "error",
@@ -488,11 +508,12 @@
       }
       const fee = calculateBookingFee(totalPrice);
       const total = totalPrice + fee;
-      const buyerName =
-        data?.userName ||
-        web3User?.username ||
-        web3User?.display_name ||
-        "Guest User";
+      const ticketName = guestCheckout
+        ? buyerName.trim()
+        : data?.userName ||
+          web3User?.username ||
+          web3User?.display_name ||
+          "Guest User";
 
       const purchaseData = {
         eventId,
@@ -502,7 +523,7 @@
         ticketDetails,
         buyerInfo: {
           wallet_address: connectedWalletAddress || undefined,
-          name: buyerName,
+          name: ticketName,
           username: data?.userName || web3User?.username || undefined,
           phone: phone.trim(),
         },
@@ -523,14 +544,27 @@
         };
         startPolling();
       } else if (result.status === 401) {
-        goToAccountChoice();
+        if (guestCheckout) {
+          showToast(
+            "error",
+            "Checkout interrupted",
+            "Refresh the page and generate the payment code again."
+          );
+        } else {
+          goToAccountChoice();
+        }
       } else if (result.code === "previous_code_active") {
-        if (result.paymentCodeId && result.ussdCode) {
+        const resumedMethod = result.paymentMethod || paymentMethod;
+        if (
+          result.paymentCodeId &&
+          result.ussdCode &&
+          resumedMethod === paymentMethod
+        ) {
           pendingPayment = {
             paymentCodeId: result.paymentCodeId,
             ussdCode: result.ussdCode,
             amount: total,
-            paymentMethod: result.paymentMethod || paymentMethod,
+            paymentMethod: resumedMethod,
             purchaseData,
           };
           startPolling();
@@ -546,6 +580,14 @@
         }
       } else if (result.status === 409) {
         await handleQuoteRejected(result);
+      } else if (result.code === "phone_provider_mismatch") {
+        showToast(
+          "error",
+          "Number does not match",
+          result.apiMessage ||
+            result.error ||
+            "This number does not match the selected payment method."
+        );
       } else {
         throw new Error(result.error || "Failed to create payment code");
       }
@@ -709,6 +751,8 @@
         {totalWithFee}
         bind:paymentMethod
         bind:phone
+        bind:buyerName
+        showBuyerName={guestCheckout}
         loading={creating}
         onGenerate={handleGenerate}
       />
@@ -752,6 +796,8 @@
             {totalWithFee}
             bind:paymentMethod
             bind:phone
+            bind:buyerName
+            showBuyerName={guestCheckout}
             loading={creating}
             onGenerate={handleGenerate}
           />

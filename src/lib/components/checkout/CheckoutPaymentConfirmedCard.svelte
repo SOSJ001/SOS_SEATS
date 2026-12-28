@@ -1,11 +1,13 @@
 <script>
   // @ts-nocheck
   /** Paid confirmation. The pass is the shared ticket. The receipt is the Monime payment. */
-  import { showToast } from "$lib/store";
+  import { downloadImage, showToast } from "$lib/store";
   import { ticketPreviewLayout } from "$lib/client/ticketLayout";
+  import { exportTicketCardPng } from "$lib/client/exportTicketCard";
   import TicketLivePreview from "$lib/components/organizer/TicketLivePreview.svelte";
   import ArrowRight from "lucide-svelte/icons/arrow-right";
   import Check from "lucide-svelte/icons/check";
+  import Download from "lucide-svelte/icons/download";
   import Lock from "lucide-svelte/icons/lock";
   import Share2 from "lucide-svelte/icons/share-2";
 
@@ -24,13 +26,89 @@
   export let timestamp = "";
   export let orderNumber = "";
   export let qrData = "";
+  /** @type {Array<{ ticketNumber?: string, qrPayload?: string, ticketTypeName?: string }>} */
+  export let tickets = [];
+  export let guest = false;
   export let shareUrl = "/marketplace";
   export let primaryHref = "/dashboard/my-tickets";
   export let browseHref = "/marketplace";
 
+  let downloading = false;
+
   $: ticketWord = ticketCount === 1 ? "ticket" : "tickets";
   $: previewLayout = ticketPreviewLayout(ticketDesignConfig);
   $: orderIdDisplay = orderNumber?.startsWith("#") ? orderNumber : `#${orderNumber}`;
+  $: downloadTickets =
+    tickets?.filter((ticket) => ticket?.qrPayload)?.length > 0
+      ? tickets.filter((ticket) => ticket?.qrPayload)
+      : qrData
+        ? [
+            {
+              ticketNumber: orderNumber,
+              qrPayload: qrData,
+              ticketTypeName: ticketTypes?.[0]?.name || "Ticket",
+            },
+          ]
+        : [];
+  $: previewTickets =
+    downloadTickets.length > 0
+      ? downloadTickets
+      : [{ ticketNumber: "", qrPayload: qrData, ticketTypeName: "" }];
+  $: downloadLabel =
+    downloadTickets.length > 1 ? "Download tickets" : "Download ticket";
+
+  function ticketFilename(ticketNumber) {
+    const raw = String(ticketNumber || orderNumber || "ticket")
+      .replace(/^#/, "")
+      .replace(/[^\w.-]+/g, "-");
+    return `ticket-${raw || "ticket"}.png`;
+  }
+
+  async function downloadTicketFiles() {
+    if (downloading) return;
+    if (downloadTickets.length === 0) {
+      showToast(
+        "error",
+        "Download unavailable",
+        "This ticket is not ready to download yet."
+      );
+      return;
+    }
+
+    downloading = true;
+    try {
+      if (typeof document !== "undefined" && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      for (let i = 0; i < downloadTickets.length; i++) {
+        const ticket = downloadTickets[i];
+        const dataUrl = await exportTicketCardPng({
+          layout: previewLayout,
+          eventName,
+          eventDate,
+          eventTime,
+          eventLocation,
+          ticketTypes: [{ name: ticket.ticketTypeName || ticketTypes?.[0]?.name || "Ticket" }],
+          ticketNumber: ticket.ticketNumber || orderNumber,
+          qrData: ticket.qrPayload,
+          scale: 1.5,
+        });
+        downloadImage(dataUrl, ticketFilename(ticket.ticketNumber));
+        if (i < downloadTickets.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+      }
+      showToast(
+        "success",
+        downloadTickets.length > 1 ? "Tickets downloaded" : "Ticket downloaded",
+        "Save the image and show the QR code at the door."
+      );
+    } catch {
+      showToast("error", "Download failed", "Could not download this ticket.");
+    } finally {
+      downloading = false;
+    }
+  }
 
   async function shareWithFriends() {
     const url =
@@ -89,18 +167,65 @@
     </p>
   </div>
 
-  <div class="mt-4 w-full max-w-full">
-    <TicketLivePreview
-      layout={previewLayout}
-      {eventName}
-      {eventDate}
-      {eventTime}
-      {eventLocation}
-      {ticketTypes}
-      ticketNumber={orderNumber}
-      {qrData}
-    />
+  <div class="mt-4 flex w-full max-w-full flex-col gap-3">
+    {#each previewTickets as ticket, i (ticket.qrPayload || i)}
+      <TicketLivePreview
+        layout={previewLayout}
+        {eventName}
+        {eventDate}
+        {eventTime}
+        {eventLocation}
+        ticketTypes={ticket.ticketTypeName ? [{ name: ticket.ticketTypeName }] : ticketTypes}
+        ticketNumber={ticket.ticketNumber || orderNumber}
+        qrData={ticket.qrPayload}
+      />
+    {/each}
   </div>
+
+  {#if guest}
+    <button
+      type="button"
+      class="mt-3.5 flex h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[13px] bg-brand font-display text-[14px] font-bold text-white shadow-[0_6px_18px_-4px_rgba(255,85,0,0.45)] transition-all hover:brightness-95 active:scale-[0.995] disabled:cursor-wait disabled:opacity-70"
+      on:click={downloadTicketFiles}
+      disabled={downloading}
+    >
+      <Download size={16} aria-hidden="true" />
+      {downloading ? "Preparing download..." : downloadLabel}
+    </button>
+  {:else}
+    <a
+      href={primaryHref}
+      class="mt-3.5 flex h-[46px] w-full items-center justify-center gap-2 rounded-[13px] bg-brand font-display text-[14px] font-bold text-white no-underline shadow-[0_6px_18px_-4px_rgba(255,85,0,0.45)] transition-all hover:brightness-95 active:scale-[0.995]"
+    >
+      Show in My Tickets
+      <ArrowRight size={16} aria-hidden="true" />
+    </a>
+    <button
+      type="button"
+      class="mt-2.5 flex h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white text-[13px] font-semibold text-[#0F172A] transition-all hover:border-[#CBD5E1] hover:bg-[#FAF9F6] disabled:cursor-wait disabled:opacity-70"
+      on:click={downloadTicketFiles}
+      disabled={downloading}
+    >
+      <Download size={15} aria-hidden="true" />
+      {downloading ? "Preparing download..." : downloadLabel}
+    </button>
+  {/if}
+  <button
+    type="button"
+    class="mt-2.5 flex h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white text-[13px] font-semibold text-[#0F172A] transition-all hover:border-[#CBD5E1] hover:bg-[#FAF9F6]"
+    on:click={shareWithFriends}
+  >
+    <Share2 size={15} aria-hidden="true" />
+    Share with Friends
+  </button>
+  {#if guest}
+    <p class="m-0 mt-2.5 text-center text-[12px] text-[#64748B]">
+      Lost your ticket?
+      <a href="/find-your-tickets" class="font-semibold text-brand no-underline hover:underline">
+        Find your tickets
+      </a>
+    </p>
+  {/if}
 
   <div class="mt-3.5 w-full space-y-2 rounded-[15px] border border-brand/30 bg-brand-soft px-4 py-3 text-left text-[12px]">
     <div class="flex items-center justify-between gap-3">
@@ -120,26 +245,11 @@
       <span class="font-medium tabular-nums text-[#334155]">{timestamp}</span>
     </div>
     <div class="flex items-center justify-between gap-3 border-t border-dashed border-brand/30 pt-2">
-      <span class="text-[#64748B]">Order ID</span>
+      <span class="text-[#64748B]">Order Number</span>
       <span class="min-w-0 truncate font-mono font-bold text-[#0F172A]">{orderIdDisplay}</span>
     </div>
   </div>
 
-  <a
-    href={primaryHref}
-    class="mt-4 flex h-[46px] w-full items-center justify-center gap-2 rounded-[13px] bg-brand font-display text-[14px] font-bold text-white no-underline shadow-[0_6px_18px_-4px_rgba(255,85,0,0.45)] transition-all hover:brightness-95 active:scale-[0.995]"
-  >
-    Show in My Tickets
-    <ArrowRight size={16} aria-hidden="true" />
-  </a>
-  <button
-    type="button"
-    class="mt-2.5 flex h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white text-[13px] font-semibold text-[#0F172A] transition-all hover:border-[#CBD5E1] hover:bg-[#FAF9F6]"
-    on:click={shareWithFriends}
-  >
-    <Share2 size={15} aria-hidden="true" />
-    Share with Friends
-  </button>
   <a
     href={browseHref}
     class="mt-3.5 inline-block text-[12px] font-semibold text-brand no-underline hover:underline"

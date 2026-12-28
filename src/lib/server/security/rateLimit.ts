@@ -60,6 +60,32 @@ export async function rateHit(
   return data === true;
 }
 
+/** Seconds until enough hits leave the window for this key to pass again. */
+export async function rateRetryAfterSeconds(
+  bucket: string,
+  keyHash: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<number> {
+  const since = new Date(Date.now() - windowSeconds * 1000).toISOString();
+  const { data, error } = await getServerSupabase()
+    .from("auth_rate_events")
+    .select("created_at")
+    .eq("bucket", bucket)
+    .eq("key_hash", keyHash)
+    .gte("created_at", since)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+
+  const hits = (data || [])
+    .map((row) => new Date(row.created_at as string).getTime())
+    .filter((time) => Number.isFinite(time));
+  if (hits.length < limit) return 0;
+
+  const unlockAt = hits[hits.length - limit] + windowSeconds * 1000;
+  return Math.max(1, Math.ceil((unlockAt - Date.now()) / 1000));
+}
+
 export async function rateCount(
   bucket: string,
   keyHash: string,

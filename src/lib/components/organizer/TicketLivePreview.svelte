@@ -6,6 +6,7 @@
   import {
     FONT_FAMILY_CSS,
     formatTicketDate,
+    shortTicketNumber,
     ticketTypeBadge,
   } from "$lib/client/ticketLayout";
   import { generateQrImage } from "$lib/store";
@@ -33,9 +34,7 @@
   $: isSide =
     layout.qrPlacement === "left" || layout.qrPlacement === "right";
   $: isRight = layout.qrPlacement === "right";
-  $: ticketNoDisplay = ticketNumber?.startsWith("#")
-    ? ticketNumber
-    : `#${ticketNumber || "SOS-2026-0042"}`;
+  $: ticketNoDisplay = `#${shortTicketNumber(ticketNumber) || "SOS-2026-0042"}`;
 
   $: if (qrData && qrData !== lastQrData) {
     lastQrData = qrData;

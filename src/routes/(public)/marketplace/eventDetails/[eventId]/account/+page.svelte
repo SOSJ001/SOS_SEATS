@@ -35,7 +35,7 @@
   <div
     class="relative z-20 -mt-5 min-w-0 flex-1 rounded-t-[28px] bg-white px-5 pb-8 pt-6 shadow-[0_-8px_30px_rgba(15,23,42,0.14)]"
   >
-    <CheckoutAccountGateCard {intent} {createHref} {signInHref} />
+    <CheckoutAccountGateCard {intent} {createHref} {signInHref} guestHref={data.target} />
   </div>
 </div>
 
@@ -64,11 +64,8 @@
       </a>
     </div>
     <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-6">
-      <div
-        class="my-auto w-full max-w-[444px] rounded-[24px] border border-[#EFECE6] bg-white px-8 py-9 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.08),0_4px_16px_-4px_rgba(15,23,42,0.03)]"
-        in:fly={{ y: 6, duration: 240 }}
-      >
-        <CheckoutAccountGateCard {intent} {createHref} {signInHref} />
+      <div class="my-auto w-full max-w-[460px]" in:fly={{ y: 6, duration: 240 }}>
+        <CheckoutAccountGateCard {intent} {createHref} {signInHref} guestHref={data.target} />
       </div>
     </div>
   </div>

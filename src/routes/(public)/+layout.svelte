@@ -39,9 +39,9 @@
     </div>
   </div>
 {:else}
-  <div class="public-shell flex flex-col min-h-screen bg-public-page">
+  <div class="public-shell flex min-w-0 flex-col min-h-screen bg-public-page">
     <PublicTopBar userName={data.userName} />
-    <div class="flex-1">
+    <div class="min-w-0 flex-1">
       <slot />
     </div>
     <PublicFooter />

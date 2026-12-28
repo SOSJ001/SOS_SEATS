@@ -168,7 +168,11 @@
       return;
     }
 
-    goto(`/marketplace/eventDetails/${eventId}/checkout`);
+    goto(
+      data?.cookievar1
+        ? `/marketplace/eventDetails/${eventId}/checkout`
+        : `/marketplace/eventDetails/${eventId}/account?intent=checkout`
+    );
   }
 
   function handleGetFreeTicket() {

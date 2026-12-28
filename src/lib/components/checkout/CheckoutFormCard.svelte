@@ -9,7 +9,7 @@
   import ShieldCheck from "lucide-svelte/icons/shield-check";
   import LegalConsentNote from "$lib/components/legal/LegalConsentNote.svelte";
   import MmProviderLogo from "$lib/components/public/MmProviderLogo.svelte";
-  import { formatSlPhone } from "$lib/slPhone";
+  import { formatSlPhone, slPaymentMethodForPhonePrefix } from "$lib/slPhone";
 
   /** @type {Array<{ name: string, quantity: number, lineTotal: number }>} */
   export let lineItems = [];
@@ -18,14 +18,18 @@
   /** @type {"orange_money" | "afrimoney"} */
   export let paymentMethod = "orange_money";
   export let phone = "";
+  export let buyerName = "";
+  export let showBuyerName = false;
   export let loading = false;
   /** @type {() => void} */
   export let onGenerate = () => {};
 
   const fieldId = `mm-phone-${Math.random().toString(36).slice(2, 8)}`;
+  const nameFieldId = `mm-name-${Math.random().toString(36).slice(2, 8)}`;
   let summaryOpen = false;
   let focused = false;
   let localDigits = "";
+  let matchedPhone = "";
 
   onMount(() => {
     summaryOpen = window.matchMedia("(min-width: 1024px)").matches;
@@ -37,13 +41,10 @@
       ? lineItems[0].name
       : lineItems.map((item) => item.name).filter(Boolean).join(", ");
   $: placeholder = paymentMethod === "afrimoney" ? "77 123 456" : "76 123 456";
-  $: prefixHint =
-    paymentMethod === "afrimoney"
-      ? "Africell SL (077 / 030 / 033)"
-      : "Orange SL (076 / 078 / 079)";
   $: localDisplay = groupLocal(localDigits);
 
   $: if (!focused) localDigits = digitsFromStored(phone);
+  $: matchWalletFromPhone(phone || localDigits);
 
   function formatMoney(n) {
     const value = Number(n) || 0;
@@ -69,6 +70,15 @@
     digits = digits.slice(0, 8);
     localDigits = digits;
     phone = formatSlPhone(digits) || digits;
+  }
+
+  function matchWalletFromPhone(raw) {
+    const nextPhone = String(raw || "");
+    if (nextPhone === matchedPhone) return;
+    matchedPhone = nextPhone;
+    const matched = slPaymentMethodForPhonePrefix(nextPhone);
+    if (!matched || matched === paymentMethod) return;
+    paymentMethod = matched;
   }
 </script>
 
@@ -113,10 +123,7 @@
   </div>
 
   <div class="flex flex-col gap-2.5">
-    <div class="flex items-center justify-between gap-3">
-      <p class="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#475569]">Select payment method</p>
-      <p class="m-0 text-right text-[10.5px] font-semibold text-[#94A3B8]">{prefixHint}</p>
-    </div>
+    <p class="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#475569]">Select payment method</p>
     <div class="grid grid-cols-2 gap-2.5">
       <button
         type="button"
@@ -152,6 +159,23 @@
       </button>
     </div>
   </div>
+
+  {#if showBuyerName}
+    <div class="flex flex-col gap-2">
+      <label class="m-0 text-[12.5px] font-semibold text-[#1E293B]" for={nameFieldId}>
+        Full name
+      </label>
+      <input
+        id={nameFieldId}
+        type="text"
+        autocomplete="name"
+        maxlength="100"
+        bind:value={buyerName}
+        placeholder="Name on the ticket"
+        class="h-[46px] w-full rounded-[12px] border border-[#E2E8F0] bg-white px-3 text-[15px] text-[#0F172A] outline-none placeholder:text-[#94A3B8] focus:border-brand focus:ring-2 focus:ring-brand/20"
+      />
+    </div>
+  {/if}
 
   <div class="flex flex-col gap-2">
     <label class="m-0 text-[12.5px] font-semibold text-[#1E293B]" for={fieldId}>

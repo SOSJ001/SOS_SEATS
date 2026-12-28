@@ -42,7 +42,8 @@ class MonimeService {
     amount: { currency: string; value: number },
     authorizedProviders?: string[],
     metadata?: Record<string, any>,
-    reference?: string
+    reference?: string,
+    authorizedPhoneNumber?: string
   ): Promise<{
     id: string;
     ussdCode: string;
@@ -63,6 +64,7 @@ class MonimeService {
         authorizedProviders,
         metadata,
         reference,
+        ...(authorizedPhoneNumber ? { authorizedPhoneNumber } : {}),
       }),
     });
 

@@ -19,6 +19,13 @@ import {
 } from "$lib/server/payments";
 import { assertPrivateEventOwnedByUser } from "$lib/server/events";
 import { getLedgerKey } from "$lib/server/wallet";
+import { normalizeSlPhone } from "$lib/server/auth/phone";
+import {
+  formatSlPhone,
+  slPaymentMethodForPhone,
+  type SlPaymentMethod,
+} from "$lib/slPhone";
+import { ensureGuestCheckoutId } from "$lib/server/auth/guestCheckout";
 
 interface PaymentCodeRequest {
   name: string;
@@ -26,6 +33,7 @@ interface PaymentCodeRequest {
   mode?: "one_time" | "recurrent";
   duration?: string;
   authorizedProviders?: string[];
+  authorizedPhoneNumber?: string;
   metadata?: Record<string, unknown>;
   reference?: string;
 }
@@ -66,10 +74,18 @@ function sameSelection(
 
 function holdMatchesQuote(
   row: ReplacedHold,
-  quote: { selected: Record<string, number>; chargeCents: number }
+  quote: { selected: Record<string, number>; chargeCents: number },
+  paymentMethod: string,
+  phone: string | undefined,
+  remotePhone: unknown
 ): boolean {
+  if (row.paymentMethod !== paymentMethod) return false;
   if (!sameSelection(row.selectedTickets, quote.selected)) return false;
-  return Math.round(Number(row.amount) * 100) === quote.chargeCents;
+  if (Math.round(Number(row.amount) * 100) !== quote.chargeCents) return false;
+  const previousPhone = formatSlPhone(String(remotePhone || ""));
+  const nextPhone = formatSlPhone(String(phone || ""));
+  if (previousPhone && nextPhone && previousPhone !== nextPhone) return false;
+  return true;
 }
 
 function codeStatus(code: Record<string, unknown> | null): string {
@@ -146,23 +162,77 @@ function privateIssueMonimeMetadata(input: {
   return metadata;
 }
 
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async ({ request, locals, cookies }) => {
   const userId = locals.userId;
-  if (!userId) {
-    return json({ success: false, error: "Unauthorized" }, { status: 401 });
-  }
 
   try {
     const body: PaymentCodeRequest = await request.json();
-    const metadata: Record<string, unknown> = {
-      ...(body.metadata || {}),
-      buyer_id: userId,
-    };
     const paymentMethod = String(body.metadata?.payment_method || "orange_money");
     const isPrivateIssue = body.metadata?.purpose === "private_issue";
 
+    if (isPrivateIssue && !userId) {
+      return json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+    const privateOwnerId = userId || "";
+
+    const buyerId = userId || ensureGuestCheckoutId(cookies);
+    if (!isPrivateIssue && !userId) {
+      const guestName = String(body.metadata?.buyer_name || "").trim();
+      if (guestName.length < 2) {
+        return json(
+          { success: false, error: "Enter your name to continue." },
+          { status: 400 }
+        );
+      }
+    }
+
+    const metadata: Record<string, unknown> = {
+      ...(body.metadata || {}),
+      buyer_id: buyerId,
+    };
+
     let holdId: string | null = null;
     let privateIssue: { eventId: string; qty: number } | null = null;
+    let authorizedPhoneNumber: string | undefined;
+
+    if (!isPrivateIssue) {
+      const typedPhone = String(
+        body.metadata?.phone || body.authorizedPhoneNumber || ""
+      ).trim();
+      const normalized = normalizeSlPhone(typedPhone);
+      if (!normalized.ok) {
+        return json(
+          { success: false, error: normalized.error },
+          { status: 400 }
+        );
+      }
+      authorizedPhoneNumber = normalized.e164;
+
+      if (paymentMethod !== "orange_money" && paymentMethod !== "afrimoney") {
+        return json(
+          {
+            success: false,
+            error: "Choose Orange Money or Afrimoney.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const phoneNetwork = slPaymentMethodForPhone(authorizedPhoneNumber);
+      if (phoneNetwork !== paymentMethod) {
+        const chosen = paymentMethod as SlPaymentMethod;
+        const error =
+          phoneNetwork === "orange_money"
+            ? "This number is an Orange Money number. Switch to Orange Money or enter an Afrimoney number."
+            : phoneNetwork === "afrimoney"
+              ? "This number is an Afrimoney number. Switch to Afrimoney or enter an Orange Money number."
+              : `This number does not match ${chosen === "afrimoney" ? "Afrimoney" : "Orange Money"}.`;
+        return json(
+          { success: false, error, code: "phone_provider_mismatch" },
+          { status: 400 }
+        );
+      }
+    }
 
     if (isPrivateIssue) {
       const qty = parsePrivateIssueQty(body.metadata?.qty);
@@ -182,7 +252,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           { status: 403 }
         );
       }
-      const check = await assertPrivateEventOwnedByUser(eventId, userId);
+      const check = await assertPrivateEventOwnedByUser(eventId, privateOwnerId);
       if (!check.ok) {
         return json({ success: false, error: check.error }, { status: check.status });
       }
@@ -217,7 +287,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
       const hold = await createCheckoutHold({
         eventId: quote.eventId,
-        buyerId: userId,
+        buyerId,
         selectedTickets: quote.selected,
         amount: quote.chargeCents / 100,
         paymentMethod,
@@ -234,7 +304,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       // The buyer's earlier code for this event would buy the same ticket twice.
       const recent = await listRecentReplacedHolds({
         eventId: quote.eventId,
-        buyerId: userId,
+        buyerId,
       });
       const byCode = new Map(recent.map((row) => [row.paymentCodeId, row]));
       const codeIds = [
@@ -277,7 +347,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           );
         }
         const status = codeStatus(remote);
-        if (remote && SETTLED_CODE_STATUSES.has(status)) continue;
+        if (remote && (SETTLED_CODE_STATUSES.has(status) || remote.enable === false)) {
+          continue;
+        }
 
         console.warn(
           "[payment-code] could not cancel replaced code",
@@ -285,9 +357,18 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           cancelled?.status,
           cancelled?.error
         );
-        if (status === "processed") anyProcessed = true;
+        if (status === "processed" || status === "processing") anyProcessed = true;
         const row = byCode.get(oldCodeId);
-        const matches = Boolean(row && holdMatchesQuote(row, quote));
+        const matches = Boolean(
+          row &&
+            holdMatchesQuote(
+              row,
+              quote,
+              paymentMethod,
+              authorizedPhoneNumber,
+              remote?.authorizedPhoneNumber
+            )
+        );
         if (!blocking || (matches && !blocking.matches)) {
           blocking = { codeId: oldCodeId, status, row, code: remote, matches };
         }
@@ -328,7 +409,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     const monimeMetadata = isPrivateIssue
       ? privateIssueMonimeMetadata({
           eventId: privateIssue?.eventId || String(metadata.event_id || ""),
-          buyerId: userId,
+          buyerId: privateOwnerId,
           qty: String(metadata.qty || ""),
           feeEach: String(metadata.fee_each || ""),
           feeTotal: String(metadata.fee_total || ""),
@@ -339,13 +420,21 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       : marketplaceMonimeMetadata({
           eventId: String(metadata.event_id || ""),
           holdId: String(holdId || metadata.hold_id || ""),
-          buyerId: userId,
+          buyerId,
           paymentMethod,
           buyerName: body.metadata?.buyer_name,
-          phone: body.metadata?.phone,
+          phone: authorizedPhoneNumber || body.metadata?.phone,
         });
 
-    const result = await createPaymentCode({ ...body, metadata: monimeMetadata });
+    const safeBody = { ...body };
+    delete safeBody.authorizedPhoneNumber;
+    const result = await createPaymentCode({
+      ...safeBody,
+      metadata: monimeMetadata,
+      ...(!isPrivateIssue && authorizedPhoneNumber
+        ? { authorizedPhoneNumber }
+        : {}),
+    });
 
     if (!result.ok) {
       if (holdId) {
@@ -370,8 +459,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       const { error } = await recordPendingPrivateIssuePayment({
         paymentCodeId: codeId,
         eventId: privateIssue.eventId,
-        userId,
-        ledgerKey: getLedgerKey(locals) || `user:${userId}`,
+        userId: privateOwnerId,
+        ledgerKey: getLedgerKey(locals) || `user:${privateOwnerId}`,
         qty: privateIssue.qty,
         paymentMethod,
       });

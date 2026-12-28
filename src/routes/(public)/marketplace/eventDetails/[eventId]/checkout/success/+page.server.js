@@ -4,12 +4,16 @@ import { getServerSupabase } from "$lib/server/db";
 import { getOrderById } from "$lib/server/wallet";
 import {
   loadOrderItemsForOrder,
+  loadSuccessDownloadTickets,
   resolveOwnedQrToken,
+  resolveOrderQrToken,
 } from "$lib/server/tickets";
+import { readGuestCheckoutId } from "$lib/server/auth/guestCheckout";
 
 /** @type {import('./$types').PageServerLoad} */
-export async function load({ params, locals, url }) {
-  if (!locals.userId) {
+export async function load({ params, locals, cookies, url }) {
+  const guestId = readGuestCheckoutId(cookies);
+  if (!locals.userId && !guestId) {
     const next = encodeURIComponent(url.pathname + url.search);
     throw redirect(302, `/sign-in?next=${next}`);
   }
@@ -25,7 +29,13 @@ export async function load({ params, locals, url }) {
   const { data: order, error: orderError } = await getOrderById(orderId);
   if (orderError || !order) throw error(404, "Order not found");
   if (order.event_id !== eventId) throw error(404, "Order not found");
-  if (order.buyer_id && order.buyer_id !== locals.userId) {
+
+  const viewerId = locals.userId || guestId;
+  if (!locals.userId) {
+    if (!order.buyer_id || order.buyer_id !== guestId) {
+      throw error(404, "Order not found");
+    }
+  } else if (order.buyer_id && order.buyer_id !== locals.userId) {
     throw error(403, "Not allowed to view this order");
   }
 
@@ -82,9 +92,22 @@ export async function load({ params, locals, url }) {
   const amount = hold ? Number(hold.amount) || 0 : ticketPrice;
   const amountTitle = hold || isFree ? "Amount Paid" : "Ticket price";
 
-  const qrPayload = await resolveOwnedQrToken(items, locals.userId);
+  let qrPayload = await resolveOwnedQrToken(items, viewerId);
+  if (!qrPayload && !locals.userId) {
+    qrPayload = await resolveOrderQrToken(items);
+  }
+
+  const tickets = await loadSuccessDownloadTickets(items, {
+    userId: locals.userId,
+    guestCheckout: !locals.userId,
+    typeNameById,
+  });
+  if (!qrPayload && tickets[0]?.qrPayload) {
+    qrPayload = tickets[0].qrPayload;
+  }
 
   return {
+    guest: !locals.userId,
     event: {
       id: eventData.id,
       name: eventData.name,
@@ -107,6 +130,7 @@ export async function load({ params, locals, url }) {
       ticketCount,
       ticketTypes,
       qrPayload,
+      tickets,
     },
   };
 }

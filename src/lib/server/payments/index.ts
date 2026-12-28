@@ -29,10 +29,27 @@ export {
 } from "./monimeWebhook";
 export {
   fulfillPaymentCode,
-  fetchPaymentCodeFromMonime,
   parseSelectedTickets,
   type FulfillPaymentCodeResult,
 } from "./fulfillPaymentCode";
+export { fetchPaymentCodeFromMonime } from "./fetchPaymentCode";
+export { fetchPaymentFromMonime } from "./fetchPayment";
+// Receipt keys: channel_reference is the Monime order number for both wallets.
+// channel_reference_alt is the mobile money operator transaction ID.
+export {
+  parseReceiptKeys,
+  rememberReceiptKeys,
+  rememberResolvedReceiptKeys,
+  rememberReceiptKeysFromPayment,
+  resolveReceiptKeys,
+  attachReceiptKeys,
+  resolveAndAttachReceiptKeys,
+  normalizeChannelReference,
+  normalizeMonimeOrderNumber,
+  normalizePayerMsisdn,
+  isOrangeTransactionId,
+  type ReceiptKeys,
+} from "./receiptKeys";
 export {
   sendPayout,
   fetchPayout,

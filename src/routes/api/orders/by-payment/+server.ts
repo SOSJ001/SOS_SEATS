@@ -4,14 +4,19 @@ import { getServerSupabase } from "$lib/server/db";
 import {
   fetchPaymentCodeFromMonime,
   fulfillPaymentCode,
+  isOrangeTransactionId,
+  resolveAndAttachReceiptKeys,
 } from "$lib/server/payments";
+import { checkoutBuyerId } from "$lib/server/auth/guestCheckout";
 
 async function findOrder(transactionId: string, eventId: string, paymentMethod: string) {
   const db = getServerSupabase();
   const lookup = (method?: string) => {
     let query = db
       .from("orders")
-      .select("id, order_number, buyer_id, payment_method")
+      .select(
+        "id, order_number, buyer_id, payment_method, channel_reference, channel_reference_alt, payer_msisdn"
+      )
       .eq("transaction_hash", transactionId)
       .eq("event_id", eventId);
     if (method) query = query.eq("payment_method", method);
@@ -29,12 +34,13 @@ async function findOrder(transactionId: string, eventId: string, paymentMethod: 
 
 /**
  * Order for a marketplace payment code (roadmap 5.4).
- * Auth required; only returns the caller's own order (buyer_id match).
+ * Signed-in or guest checkout; only returns the caller's own order (buyer_id match).
  * If Monime says the code is paid but no order exists yet (webhook late or
  * missing), creates it here; safe alongside the webhook.
  */
-export const GET: RequestHandler = async ({ url, locals }) => {
-  if (!locals.userId) {
+export const GET: RequestHandler = async ({ url, locals, cookies }) => {
+  const buyerId = checkoutBuyerId(locals.userId, cookies);
+  if (!buyerId) {
     return json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
 
@@ -57,7 +63,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
       const meta = (code?.metadata || {}) as Record<string, unknown>;
       if (
         !code ||
-        String(meta.buyer_id || "") !== locals.userId ||
+        String(meta.buyer_id || "") !== buyerId ||
         String(meta.event_id || "") !== eventId
       ) {
         return json({ success: true, found: false });
@@ -85,9 +91,28 @@ export const GET: RequestHandler = async ({ url, locals }) => {
       }
     }
 
-    if (!order.buyer_id || order.buyer_id !== locals.userId) {
-      // Not owned yet or owned by someone else — do not leak
-      if (order.buyer_id && order.buyer_id !== locals.userId) {
+    const merchantRef = String(order.channel_reference || "")
+      .trim()
+      .toUpperCase()
+      .startsWith("SOS_SEATS_");
+    // Re-read Monime when the order number, operator transaction ID, or payer is missing,
+    // or when a legacy Orange MP id is still stored in channel_reference.
+    if (
+      !order.channel_reference ||
+      !order.channel_reference_alt ||
+      !order.payer_msisdn ||
+      merchantRef ||
+      isOrangeTransactionId(order.channel_reference)
+    ) {
+      const code =
+        (await fetchPaymentCodeFromMonime(transactionId)) ||
+        ({ id: transactionId } as Record<string, unknown>);
+      await resolveAndAttachReceiptKeys(order.id, code, transactionId);
+    }
+
+    if (!order.buyer_id || order.buyer_id !== buyerId) {
+      // Not owned yet or owned by someone else, so do not leak
+      if (order.buyer_id && order.buyer_id !== buyerId) {
         return json({ success: false, error: "Forbidden" }, { status: 403 });
       }
       return json({ success: true, found: false });

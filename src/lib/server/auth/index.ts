@@ -43,6 +43,11 @@ export {
 } from "./cookies";
 export { safeNextPath } from "./safeNext";
 export {
+  readGuestCheckoutId,
+  ensureGuestCheckoutId,
+  checkoutBuyerId,
+} from "./guestCheckout";
+export {
   RESET_MIN_PASSWORD,
   sha256,
   resetIdentifierKey,

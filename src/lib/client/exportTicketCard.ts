@@ -5,6 +5,7 @@ import { generateQrImage } from "$lib/store";
 import {
   FONT_FAMILY_CSS,
   formatTicketDate,
+  shortTicketNumber,
   ticketTypeBadge,
   type TicketLayout,
 } from "$lib/client/ticketLayout";
@@ -125,9 +126,7 @@ export async function exportTicketCardPng(
     options.eventTime
   );
   const venue = options.eventLocation || "";
-  const ticketNo = options.ticketNumber?.startsWith("#")
-    ? options.ticketNumber
-    : `#${options.ticketNumber || "SOS-2026-0042"}`;
+  const ticketNo = `#${shortTicketNumber(options.ticketNumber) || "SOS-2026-0042"}`;
   const isSide =
     layout.qrPlacement === "left" || layout.qrPlacement === "right";
   const isRight = layout.qrPlacement === "right";

@@ -33,7 +33,10 @@ export async function load({ params, locals }) {
       }));
 
   const image = eventData.images?.[0]?.file_path || null;
-  const held = await getActiveHoldCounts(eventId, locals.userId);
+  const held = await getActiveHoldCounts(
+    eventId,
+    locals.userId || locals.guestCheckoutId
+  );
 
   const ticketTypes = (eventData.ticket_types || []).map((ticket) => ({
     id: ticket.id,

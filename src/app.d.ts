@@ -10,6 +10,7 @@ declare global {
       walletAddress: string | null;
       web3UserId: string | null;
       linkedWalletAddress: string | null;
+      guestCheckoutId: string | null;
     }
     // interface PageData {}
     // interface PageState {}

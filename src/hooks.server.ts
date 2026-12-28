@@ -1,5 +1,6 @@
 import { json, redirect, type Handle, type RequestEvent } from "@sveltejs/kit";
 import { resolveSession } from "$lib/server/auth";
+import { readGuestCheckoutId } from "$lib/server/auth/guestCheckout";
 
 const publicPaths = ['/api/monime/webhook', '/api/telegram/webhook'];
 /**
@@ -27,6 +28,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.walletAddress = session.walletAddress;
   event.locals.web3UserId = session.web3UserId;
   event.locals.linkedWalletAddress = session.linkedWalletAddress;
+  event.locals.guestCheckoutId = readGuestCheckoutId(event.cookies);
 
   if (event.url.pathname.startsWith("/dashboard") && !event.locals.userId) {
     const next = encodeURIComponent(event.url.pathname + event.url.search);

@@ -38,7 +38,7 @@ export const STEP_SHARE = {
   },
   continueCheckout: {
     title: "Continue checkout",
-    description: "Sign in or create an account to continue on SOS SEATS.",
+    description: "Continue as a guest, or sign in or create an account on SOS SEATS.",
   },
   continueClaim: {
     title: "Continue claim",

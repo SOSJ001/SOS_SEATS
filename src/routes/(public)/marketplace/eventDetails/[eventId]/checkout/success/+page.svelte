@@ -30,6 +30,8 @@
     ? `/marketplace/eventDetails/${event.id}`
     : "/marketplace";
   $: shareUrl = eventHref;
+  $: guestCheckout = Boolean(data?.guest);
+  $: tickets = order?.tickets || [];
 </script>
 
 <ShareMeta
@@ -72,6 +74,8 @@
         orderNumber={order.orderNumber}
         ticketDesignConfig={event.ticketDesignConfig}
         qrData={order.qrPayload}
+        {tickets}
+        guest={guestCheckout}
         {shareUrl}
       />
     </div>
@@ -123,6 +127,8 @@
             orderNumber={order.orderNumber}
             ticketDesignConfig={event.ticketDesignConfig}
             qrData={order.qrPayload}
+            {tickets}
+            guest={guestCheckout}
             {shareUrl}
           />
         </div>

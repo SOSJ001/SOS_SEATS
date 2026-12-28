@@ -1,18 +1,17 @@
-import { error, redirect } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
 import { getEventById } from "$lib/supabase";
 import { getActiveHoldCounts } from "$lib/server/payments";
+import { ensureGuestCheckoutId } from "$lib/server/auth/guestCheckout";
 
 /** @type {import('./$types').PageServerLoad} */
-export async function load({ params, locals }) {
+export async function load({ params, locals, cookies }) {
   const eventId = params.eventId;
   if (!eventId) {
     throw error(404, "Event not found");
   }
 
-  // FR-33 (Option A): any authenticated session may checkout; MM phone is a form field
-  if (!locals.userId) {
-    throw redirect(302, `/marketplace/eventDetails/${eventId}/account?intent=checkout`);
-  }
+  const guest = !locals.userId;
+  const buyerId = locals.userId || ensureGuestCheckoutId(cookies);
 
   const eventData = await getEventById(eventId);
   if (!eventData) {
@@ -23,7 +22,7 @@ export async function load({ params, locals }) {
   );
 
   const image = eventData.images?.[0]?.file_path || null;
-  const held = await getActiveHoldCounts(eventId, locals.userId);
+  const held = await getActiveHoldCounts(eventId, buyerId);
 
   const ticketTypes = (eventData.ticket_types || []).map((ticket) => ({
     id: ticket.id,
@@ -52,5 +51,6 @@ export async function load({ params, locals }) {
     event,
     ticketTypes,
     userName: locals.userName ?? null,
+    guest,
   };
 }
