@@ -9,6 +9,8 @@
 
   /** Match Figma AuthCard border (sign-up); sign-in omits it. */
   export let bordered = false;
+  /** Desktop auth pages scroll the panel and keep the card intact. */
+  export let panelScroll = false;
 </script>
 
 <div
@@ -25,15 +27,19 @@
   </div>
 
   <div
-    class="relative z-[1] flex min-h-full w-full items-center justify-center px-6 py-8 lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:px-[var(--auth-panel-inset)] lg:pt-4 lg:pb-[var(--auth-panel-inset)]"
+    class="relative z-[1] flex min-h-full w-full items-center justify-center px-6 py-8 lg:min-h-0 lg:flex-1 lg:px-[var(--auth-panel-inset)] lg:pt-4 lg:pb-[var(--auth-panel-inset)] {panelScroll
+      ? 'lg:flex-col lg:justify-start lg:overflow-y-auto lg:overscroll-contain'
+      : 'lg:overflow-hidden'}"
   >
     <div
-      class="flex w-full max-w-[var(--auth-card-max)] flex-col overflow-hidden bg-white lg:max-h-full lg:min-h-0 lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:rounded-[var(--auth-card-radius)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)] {bordered
-        ? 'lg:border lg:border-paper-border'
-        : ''}"
+      class="flex w-full max-w-[var(--auth-card-max)] flex-col bg-white lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:rounded-[var(--auth-card-radius)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)] {panelScroll
+        ? 'lg:my-auto'
+        : 'overflow-hidden lg:max-h-full lg:min-h-0'} {bordered ? 'lg:border lg:border-paper-border' : ''}"
     >
       <div
-        class="flex min-h-0 w-full flex-col gap-[var(--auth-card-gap)] px-5 py-6 lg:overflow-y-auto lg:overscroll-contain lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)]"
+        class="flex min-h-0 w-full flex-col gap-[var(--auth-card-gap)] px-5 py-6 lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)] {panelScroll
+          ? ''
+          : 'lg:overflow-y-auto lg:overscroll-contain'}"
       >
         <slot />
       </div>

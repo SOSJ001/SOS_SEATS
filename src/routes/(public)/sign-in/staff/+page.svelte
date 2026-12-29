@@ -148,7 +148,7 @@
     trustRight="Assigned events only"
   />
 
-  <AuthPanelShell bordered>
+  <AuthPanelShell bordered panelScroll>
     <div class="flex w-full flex-col items-center gap-2 text-center">
       <div class="flex items-center gap-2">
         <h1 class="m-0 font-display text-[length:var(--auth-title-size)] font-extrabold leading-[1.1] text-ink">

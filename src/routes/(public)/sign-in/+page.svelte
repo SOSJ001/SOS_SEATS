@@ -91,7 +91,7 @@
 >
   <AuthHeroPanel />
 
-  <AuthPanelShell>
+  <AuthPanelShell panelScroll>
     <div class="flex w-full flex-col items-center gap-[var(--auth-field-gap)] text-center">
       <h1 class="m-0 w-full font-display text-[length:var(--auth-title-size)] font-extrabold leading-[1.1] text-ink">
         Welcome to SOS SEATS

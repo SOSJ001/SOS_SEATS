@@ -40,10 +40,10 @@
       class="relative z-20 -mt-5 flex w-full flex-1 flex-col rounded-t-[28px] bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] lg:z-[1] lg:mt-0 lg:min-h-0 lg:rounded-none lg:bg-transparent lg:shadow-none"
     >
       <div
-        class="relative z-[1] flex w-full flex-1 justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 lg:min-h-0 lg:items-center lg:overflow-hidden lg:px-[var(--auth-panel-inset)] lg:pb-[var(--auth-panel-inset)] lg:pt-4"
+        class="relative z-[1] flex w-full flex-1 justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 lg:min-h-0 lg:flex-col lg:items-center lg:justify-start lg:overflow-y-auto lg:overscroll-contain lg:px-[var(--auth-panel-inset)] lg:pb-[var(--auth-panel-inset)] lg:pt-4"
       >
         <div
-          class="flex w-full flex-col gap-4 lg:max-h-full lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:gap-[var(--auth-card-gap)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[var(--auth-card-radius)] lg:bg-white lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)]"
+          class="flex w-full flex-col gap-4 lg:my-auto lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:gap-[var(--auth-card-gap)] lg:rounded-[var(--auth-card-radius)] lg:bg-white lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)]"
         >
           <div class="flex w-full flex-col items-center gap-2 text-center lg:hidden">
             <h1
