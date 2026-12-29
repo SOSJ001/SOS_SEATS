@@ -27,7 +27,7 @@
   });
 
   const cardClass =
-    "flex w-full flex-col gap-4 rounded-2xl border border-paper-border bg-white p-4 shadow-[0px_2px_4px_rgba(18,4,28,0.03),0px_10px_14px_rgba(18,4,28,0.05)] lg:gap-[var(--auth-form-gap)] lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none";
+    "flex w-full flex-col gap-4 lg:gap-[var(--auth-form-gap)] lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none";
 
   async function onSubmit() {
     errorMessage = null;

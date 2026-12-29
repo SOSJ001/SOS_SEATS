@@ -1,33 +1,28 @@
 <script>
   // @ts-nocheck
   /**
-   * Responsive auth frame for password reset screens: mobile gradient header
-   * (like sign-in HI-FI 4:325) and desktop hero + card (like 55:798), one slot.
-   * Slot prop `variant` is "mobile" | "default" for AuthTextField / AuthPrimaryButton.
+   * Password reset frame. Mobile uses the sign-in photo header and white sheet.
+   * Desktop keeps the existing hero and card. Slot prop `variant` stays "default".
    */
-  import { onMount } from "svelte";
+  import { DEFAULT_COUNTRY } from "$lib/auth/countries";
   import AuthHeroPanel from "$lib/components/auth/AuthHeroPanel.svelte";
   import AuthPanelDecor from "$lib/components/auth/AuthPanelDecor.svelte";
   import AuthBackLink from "$lib/components/auth/AuthBackLink.svelte";
-  import AuthMobileTopRow from "$lib/components/auth/AuthMobileTopRow.svelte";
+  import MobileHeroHeader from "$lib/components/auth/MobileHeroHeader.svelte";
 
   export let title;
   export let subtitle = "";
 
-  let variant = "mobile";
-
-  onMount(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const sync = () => (variant = mq.matches ? "default" : "mobile");
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  });
+  const variant = "default";
 </script>
 
 <div
   class="flex min-h-screen flex-col bg-paper-cream text-ink lg:h-[100dvh] lg:flex-row lg:overflow-hidden lg:bg-white"
 >
+  <div class="lg:hidden">
+    <MobileHeroHeader country={DEFAULT_COUNTRY} showRegion={false} />
+  </div>
+
   <AuthHeroPanel />
 
   <div class="relative flex flex-1 flex-col lg:min-h-0 lg:overflow-hidden">
@@ -41,36 +36,39 @@
       <AuthBackLink />
     </div>
 
-    <header
-      class="flex w-full flex-col items-start gap-5 bg-gradient-to-b from-brand-soft to-paper-cream p-6 lg:hidden"
-    >
-      <AuthMobileTopRow />
-      <div class="flex w-full flex-col items-start gap-2">
-        <h1 class="m-0 text-[28px] font-extrabold leading-none text-ink">{title}</h1>
-        {#if subtitle}
-          <p class="m-0 text-sm leading-[1.4] text-ink-secondary opacity-85">{subtitle}</p>
-        {/if}
-      </div>
-    </header>
-
     <div
-      class="relative z-[1] flex w-full flex-1 justify-center px-6 pb-10 lg:min-h-0 lg:items-center lg:overflow-hidden lg:px-[var(--auth-panel-inset)] lg:pt-4 lg:pb-[var(--auth-panel-inset)]"
+      class="relative z-20 -mt-5 flex w-full flex-1 flex-col rounded-t-[28px] bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.12)] lg:z-[1] lg:mt-0 lg:min-h-0 lg:rounded-none lg:bg-transparent lg:shadow-none"
     >
       <div
-        class="flex w-full flex-col gap-6 lg:max-h-full lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:gap-[var(--auth-card-gap)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[var(--auth-card-radius)] lg:bg-white lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)]"
+        class="relative z-[1] flex w-full flex-1 justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-7 lg:min-h-0 lg:items-center lg:overflow-hidden lg:px-[var(--auth-panel-inset)] lg:pb-[var(--auth-panel-inset)] lg:pt-4"
       >
         <div
-          class="hidden w-full flex-col items-center gap-[var(--auth-field-gap)] text-center lg:flex"
+          class="flex w-full flex-col gap-4 lg:max-h-full lg:max-w-[min(var(--auth-card-max),31.25vw)] lg:gap-[var(--auth-card-gap)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-[var(--auth-card-radius)] lg:bg-white lg:px-[var(--auth-card-pad-x)] lg:py-[var(--auth-card-pad-y)] lg:shadow-[0px_2px_4px_rgba(0,0,0,0.03),0px_12px_14px_rgba(0,0,0,0.06)]"
         >
-          <h1 class="m-0 w-full text-[length:var(--auth-title-size)] font-extrabold text-ink">
-            {title}
-          </h1>
-          {#if subtitle}
-            <p class="m-0 w-full text-sm font-normal text-ink-secondary">{subtitle}</p>
-          {/if}
-        </div>
+          <div class="flex w-full flex-col items-center gap-2 text-center lg:hidden">
+            <h1
+              class="m-0 font-display text-[length:var(--auth-title-size)] font-extrabold leading-[1.1] text-ink"
+            >
+              {title}
+            </h1>
+            {#if subtitle}
+              <p class="m-0 text-sm leading-5 text-ink-secondary">{subtitle}</p>
+            {/if}
+          </div>
 
-        <slot {variant} />
+          <div
+            class="hidden w-full flex-col items-center gap-[var(--auth-field-gap)] text-center lg:flex"
+          >
+            <h1 class="m-0 w-full text-[length:var(--auth-title-size)] font-extrabold text-ink">
+              {title}
+            </h1>
+            {#if subtitle}
+              <p class="m-0 w-full text-sm font-normal text-ink-secondary">{subtitle}</p>
+            {/if}
+          </div>
+
+          <slot {variant} />
+        </div>
       </div>
     </div>
   </div>
