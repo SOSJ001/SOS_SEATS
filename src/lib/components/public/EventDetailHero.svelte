@@ -1,77 +1,85 @@
 <script>
   // @ts-nocheck
   /**
-   * Marketplace event detail hero — blur+contain image + readability gradient,
-   * left copy (badge, title, date/venue), right slot for purchase card.
-   * Figma 759:1333 / 154:123.
+   * Marketplace event detail hero. Dark backdrop, cropped flyer, event info,
+   * and a slot for the purchase card.
    */
-  import Sparkles from "lucide-svelte/icons/sparkles";
   import Calendar from "lucide-svelte/icons/calendar";
   import MapPin from "lucide-svelte/icons/map-pin";
-  import EventCover from "$lib/components/event/EventCover.svelte";
+  import EventCoverEmpty from "$lib/components/event/EventCoverEmpty.svelte";
 
   export let title = "";
+  export let category = "";
   export let dateTime = "";
   export let venue = "";
-  export let badge = "LIVE IN FREETOWN";
   /** @type {string | null} */
   export let image = null;
+
+  let imageFailed = false;
+  $: image, (imageFailed = false);
+  $: eyebrow = [category, venue].filter(Boolean).join(" · ");
 </script>
 
-<section
-  class="relative w-full overflow-hidden bg-slate-public px-5 pb-10 pt-10 md:px-20 md:pb-14 md:pt-[72px]"
->
-  <EventCover src={image} fill empty="backdrop" loading="eager" aria-hidden="true" />
+<section class="relative w-full overflow-hidden bg-slate-public">
   <div
-    class="pointer-events-none absolute inset-0"
-    style="background-image: linear-gradient(150deg, rgba(15, 23, 42, 0) 25%, rgba(15, 23, 42, 0.8) 75%)"
+    class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,90,31,0.22),transparent_55%)]"
     aria-hidden="true"
   ></div>
 
   <div
-    class="relative z-10 flex flex-col items-stretch gap-8 lg:flex-row lg:items-end lg:justify-between lg:gap-10"
+    class="relative z-10 mx-auto flex max-w-[1160px] flex-col gap-6 px-4 py-6 lg:grid lg:grid-cols-12 lg:items-center lg:gap-8 lg:px-8 lg:py-10 xl:gap-10"
   >
-    <div class="flex min-w-0 flex-1 flex-col gap-4 lg:max-w-[720px]">
-      {#if badge}
-        <span
-          class="inline-flex w-fit items-center gap-2 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-extrabold text-white"
-        >
-          <Sparkles size={14} class="shrink-0" aria-hidden="true" />
-          {badge}
-        </span>
-      {/if}
-      <h1
-        class="m-0 font-display text-[32px] font-bold leading-[1.1] text-white md:text-[56px]"
+    <div class="lg:col-span-4">
+      <div
+        class="relative mx-auto aspect-[4/5] w-full max-w-[240px] overflow-hidden rounded-2xl border border-white/15 bg-slate-public shadow-public-card lg:max-w-none lg:rounded-3xl"
       >
+        {#if image && !imageFailed}
+          <img
+            src={image}
+            alt=""
+            class="h-full w-full object-cover object-center"
+            on:error={() => (imageFailed = true)}
+          />
+        {:else}
+          <EventCoverEmpty tone="dark" />
+        {/if}
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center gap-4 text-center lg:col-span-4 lg:items-start lg:text-left">
+      {#if eyebrow}
+        <p class="m-0 text-xs font-bold uppercase tracking-wider text-brand">{eyebrow}</p>
+      {/if}
+      <h1 class="m-0 font-display text-3xl font-extrabold leading-tight tracking-tight text-white lg:text-4xl">
         {title}
       </h1>
       {#if dateTime || venue}
-        <div class="flex w-full flex-col gap-2.5">
+        <div class="flex w-full flex-col gap-3">
           {#if dateTime}
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 text-left">
               <div
-                class="flex size-6 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08]"
+                class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-brand"
                 aria-hidden="true"
               >
-                <Calendar size={16} class="text-white" />
+                <Calendar size={18} />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="m-0 text-xs font-extrabold text-white/80">Date &amp; Time</p>
-                <p class="m-0 text-sm font-normal text-white/90">{dateTime}</p>
+                <p class="m-0 text-xs font-bold uppercase tracking-wider text-white/70">Date and Time</p>
+                <p class="m-0 text-sm font-bold text-white">{dateTime}</p>
               </div>
             </div>
           {/if}
           {#if venue}
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 text-left">
               <div
-                class="flex size-6 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08]"
+                class="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/10 text-brand"
                 aria-hidden="true"
               >
-                <MapPin size={16} class="text-white" />
+                <MapPin size={18} />
               </div>
               <div class="min-w-0 flex-1">
-                <p class="m-0 text-xs font-extrabold text-white/80">Venue</p>
-                <p class="m-0 text-sm font-normal text-white/90">{venue}</p>
+                <p class="m-0 text-xs font-bold uppercase tracking-wider text-white/70">Venue</p>
+                <p class="m-0 text-sm font-bold text-white">{venue}</p>
               </div>
             </div>
           {/if}
@@ -79,7 +87,7 @@
       {/if}
     </div>
 
-    <div class="w-full shrink-0 lg:w-[400px]">
+    <div class="w-full lg:col-span-4">
       <slot />
     </div>
   </div>

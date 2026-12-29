@@ -13,7 +13,8 @@
     (path.includes("/marketplace/eventDetails/") &&
       (path.endsWith("/claim") ||
         path.endsWith("/claim/success") ||
-        path.endsWith("/account")));
+        path.endsWith("/account") ||
+        path.endsWith("/account/")));
   $: isCheckoutRoute =
     path.includes("/marketplace/eventDetails/") && path.includes("/checkout");
   $: isCheckoutPage =

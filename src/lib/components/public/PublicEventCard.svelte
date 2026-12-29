@@ -1,14 +1,20 @@
 <script>
   // @ts-nocheck
-  import PublicIcon from "$lib/components/public/PublicIcon.svelte";
-  import EventCover from "$lib/components/event/EventCover.svelte";
+  import Clock from "lucide-svelte/icons/clock";
+  import MapPin from "lucide-svelte/icons/map-pin";
+  import ArrowRight from "lucide-svelte/icons/arrow-right";
+  import EventCoverEmpty from "$lib/components/event/EventCoverEmpty.svelte";
 
   export let event;
   export let compact = false;
 
+  let imageFailed = false;
+
   $: title = event?.name || event?.Event?.name || "Untitled event";
   $: venue = event?.venue || event?.Event?.venue || event?.location || "";
   $: dateRaw = event?.date || event?.Event?.date || event?.event_date || "";
+  $: timeRaw = event?.time || event?.Event?.time || "";
+  $: organizer = event?.organizer || event?.Event?.organizer || "";
   $: category = event?.category || event?.Event?.category || "";
   $: image =
     event?.imageUrl ||
@@ -16,12 +22,16 @@
     event?.Image?.file_path ||
     event?.image ||
     null;
+  $: image, (imageFailed = false);
   $: href = event?.showcase
     ? "/marketplace"
     : event?.id || event?.Event?.id
       ? `/marketplace/eventDetails/${event?.id || event?.Event?.id}`
       : "/marketplace";
   $: priceLabel = formatPrice(event);
+  $: showFrom = priceLabel !== "Free (RSVP)" && priceLabel !== "See tickets";
+  $: dateStamp = formatDateStamp(dateRaw);
+  $: timeLabel = formatStartTime(timeRaw);
   $: badgeTone = /tech/i.test(category)
     ? "blue"
     : /sport/i.test(category)
@@ -48,17 +58,33 @@
     return "See tickets";
   }
 
-  function formatDate(d) {
-    if (!d) return "";
-    try {
-      return new Date(d).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    } catch {
-      return String(d);
-    }
+  function parseEventDate(value) {
+    if (!value) return null;
+    const raw = String(value).trim();
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed;
+  }
+
+  function formatDateStamp(value) {
+    const parsed = parseEventDate(value);
+    if (!parsed) return null;
+    return {
+      month: parsed.toLocaleDateString("en-US", { month: "short" }),
+      day: String(parsed.getDate()),
+    };
+  }
+
+  function formatStartTime(value) {
+    if (!value) return "";
+    const raw = String(value).trim();
+    const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?/);
+    if (!match) return raw;
+    const parsed = new Date(2000, 0, 1, Number(match[1]), Number(match[2]));
+    if (Number.isNaN(parsed.getTime())) return raw;
+    return parsed.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   }
 
   $: badgeClass =
@@ -70,50 +96,84 @@
 </script>
 
 <article
-  class="bg-paper border border-paper-border rounded-2xl overflow-hidden shadow-public-card transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-public-step {compact
+  class="group flex h-full flex-col overflow-hidden rounded-2xl border border-paper-border bg-paper shadow-public-card transition-all duration-300 hover:-translate-y-1 hover:shadow-public-step sm:rounded-3xl {compact
     ? ''
     : ''}"
 >
-  <a {href} class="flex flex-col h-full text-inherit">
-    <div class="relative h-[160px] md:h-[260px] overflow-hidden bg-paper-border">
-      <EventCover src={image} fill />
-      <div class="absolute inset-0 bg-public-card-image pointer-events-none" aria-hidden="true"></div>
-      {#if category}
-        <span
-          class="absolute top-2.5 left-2.5 z-[1] hidden {badgeClass} text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow-md md:top-4 md:left-4 md:inline-flex md:text-xs md:py-1.5"
-        >
-          {category}
-        </span>
+  <a {href} class="flex h-full flex-col text-inherit">
+    <div class="relative aspect-[16/10] w-full overflow-hidden bg-slate-public sm:aspect-[10/9]">
+      {#if image && !imageFailed}
+        <img
+          src={image}
+          alt=""
+          class="h-full w-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+          on:error={() => (imageFailed = true)}
+        />
+      {:else}
+        <EventCoverEmpty tone="dark" />
       {/if}
-    </div>
-    <div class="px-4 md:px-5 pt-4 pb-4 md:pb-5 flex flex-col gap-3 md:gap-3 flex-1">
-      <h3 class="m-0 text-lg font-extrabold leading-[1.2] text-ink md:text-xl">
-        {title}
-      </h3>
-      <div class="flex flex-col gap-1.5">
-        {#if dateRaw}
-          <span class="flex items-center gap-1.5 md:gap-2 text-[13px] md:text-sm text-ink-secondary">
-            <PublicIcon name="calendar" size={14} />
-            {formatDate(dateRaw)}
+      <div
+        class="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-public/45 via-transparent to-slate-public/60"
+        aria-hidden="true"
+      ></div>
+
+      <div class="absolute left-3 right-3 top-3 flex items-start justify-between gap-2">
+        {#if category}
+          <span
+            class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-public/70 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md"
+          >
+            <span class="h-1.5 w-1.5 rounded-full {badgeClass}" aria-hidden="true"></span>
+            {category}
           </span>
+        {:else}
+          <span></span>
         {/if}
-        {#if venue}
-          <span class="flex items-center gap-1.5 md:gap-2 text-[13px] md:text-sm text-ink-secondary">
-            <PublicIcon name="map-pin" size={14} />
-            {venue}
+        {#if dateStamp}
+          <span
+            class="flex min-w-11 flex-col items-center justify-center rounded-xl bg-paper/95 px-2 py-1 text-center leading-none shadow-md backdrop-blur-md"
+          >
+            <span class="text-xs font-bold uppercase tracking-wider text-brand">{dateStamp.month}</span>
+            <span class="mt-0.5 font-display text-sm font-extrabold text-slate-public">{dateStamp.day}</span>
           </span>
         {/if}
       </div>
-      <div
-        class="flex items-center justify-between mt-auto border-t border-paper-border pt-2 md:border-0 md:pt-2"
-      >
-        <span class="font-extrabold text-[15px] text-ink md:text-sm md:font-extrabold"
-          >{priceLabel}</span
-        >
+
+      {#if timeLabel}
         <span
-          class="bg-brand text-white text-[13px] font-bold md:font-extrabold px-[18px] md:px-[22px] py-2 md:py-2.5 rounded-xl shadow-public-cta"
+          class="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-slate-public/70 px-3 py-1 text-xs font-semibold text-white/95 backdrop-blur-md"
         >
-          View
+          <Clock class="size-3 text-brand" aria-hidden="true" />
+          {timeLabel}
+        </span>
+      {/if}
+    </div>
+
+    <div class="flex flex-1 flex-col gap-2 p-4 sm:gap-3 sm:p-5">
+      {#if organizer}
+        <p class="m-0 truncate text-xs font-bold uppercase tracking-wider text-brand">{organizer}</p>
+      {/if}
+      <h3 class="m-0 line-clamp-2 font-display text-base font-extrabold leading-tight tracking-tight text-ink sm:text-lg">
+        {title}
+      </h3>
+      {#if venue}
+        <p class="m-0 flex items-center gap-2 text-sm text-ink-secondary">
+          <MapPin class="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          <span class="truncate">{venue}</span>
+        </p>
+      {/if}
+
+      <div class="mt-auto flex items-center justify-between gap-3 border-t border-paper-border pt-3">
+        <div class="min-w-0">
+          {#if showFrom}
+            <span class="block text-xs font-semibold uppercase tracking-wider text-ink-muted">From</span>
+          {/if}
+          <span class="font-display text-lg font-extrabold text-ink">{priceLabel}</span>
+        </div>
+        <span
+          class="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-brand px-4 font-display text-xs font-extrabold text-white shadow-public-cta transition-all"
+        >
+          View event
+          <ArrowRight class="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </span>
       </div>
     </div>

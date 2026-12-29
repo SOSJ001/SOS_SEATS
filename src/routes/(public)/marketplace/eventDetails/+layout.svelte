@@ -4,6 +4,7 @@
   /** Account gate, free-claim steps, and paid confirmation are full-screen, not the event-detail chrome. */
   $: bare =
     $page.url.pathname.endsWith("/account") ||
+    $page.url.pathname.endsWith("/account/") ||
     $page.url.pathname.endsWith("/claim") ||
     $page.url.pathname.endsWith("/claim/success") ||
     $page.url.pathname.endsWith("/checkout/success");

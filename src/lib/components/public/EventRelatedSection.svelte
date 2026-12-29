@@ -64,13 +64,13 @@
   </div>
 
   {#if hasEvents}
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each events as ev (ev.id)}
         <a
           href="/marketplace/eventDetails/{ev.id}"
-          class="flex flex-col gap-3 rounded-2xl border border-paper-border bg-paper p-3 text-inherit no-underline shadow-[0px_8px_10px_rgba(0,0,0,0.05)] transition-transform hover:-translate-y-0.5"
+          class="flex w-full flex-col gap-3 rounded-2xl border border-paper-border bg-paper p-3 text-inherit no-underline shadow-[0px_8px_10px_rgba(0,0,0,0.05)] transition-transform hover:-translate-y-0.5"
         >
-          <div class="relative h-[140px] w-full overflow-hidden rounded-xl bg-paper-border">
+          <div class="relative h-[140px] min-h-[140px] w-full overflow-hidden rounded-xl bg-paper-border">
             <EventCover src={imageUrl(ev)} fill />
           </div>
           <div class="flex flex-col gap-1.5">

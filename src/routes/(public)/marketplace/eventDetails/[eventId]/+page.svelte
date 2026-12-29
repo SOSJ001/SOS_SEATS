@@ -9,12 +9,9 @@
   import { showToast } from "$lib/store";
   import { formatHeroDateTime } from "$lib/utils/formatHeroDateTime.js";
   import EventDetailHero from "$lib/components/public/EventDetailHero.svelte";
-  import EventCover from "$lib/components/event/EventCover.svelte";
   import EventPurchaseCard from "$lib/components/public/EventPurchaseCard.svelte";
   import EventAboutOrganizer from "$lib/components/public/EventAboutOrganizer.svelte";
   import EventRelatedSection from "$lib/components/public/EventRelatedSection.svelte";
-  import Calendar from "lucide-svelte/icons/calendar";
-  import MapPin from "lucide-svelte/icons/map-pin";
   import ShareMeta from "$lib/components/share/ShareMeta.svelte";
   import { PLATFORM_SHARE } from "$lib/share/meta.js";
 
@@ -63,13 +60,6 @@
   $: disclaimer = freeOnlySelected
     ? "By claiming, you agree to the SOS SEATS Terms and the event's entry rules. Your free ticket will be issued instantly and saved to your My Tickets dashboard."
     : "";
-
-  $: heroBadge = (() => {
-    const loc = (event?.location || event?.venue || "").trim();
-    if (!loc) return "LIVE IN FREETOWN";
-    const place = loc.split(",")[0].trim().toUpperCase();
-    return place ? `LIVE IN ${place}` : "LIVE IN FREETOWN";
-  })();
 
   $: heroDateTime = formatHeroDateTime(event?.dateRaw, event?.time);
   $: heroVenue = (event?.location || event?.venue || "").trim();
@@ -225,89 +215,31 @@
     </a>
   </div>
 {:else}
-  <!-- Mobile stack — Figma 4:179 / 154:50 -->
-  <div class="lg:hidden">
-    <EventCover src={event.image} loading="eager" class="h-[280px] w-full bg-slate-public" />
-
-    <div class="flex flex-col gap-3 bg-white px-5 pb-4 pt-5">
-      <h1 class="m-0 font-display text-2xl font-bold leading-[1.2] text-ink">
-        {event.name}
-      </h1>
-      <div class="flex flex-col gap-2">
-        {#if heroDateTime}
-          <div class="flex items-center gap-2">
-            <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1ec] text-brand"
-              aria-hidden="true"
-            >
-              <Calendar size={14} />
-            </span>
-            <p class="m-0 text-[13px] font-semibold text-[#1c0b1e]">{heroDateTime}</p>
-          </div>
-        {/if}
-        {#if heroVenue}
-          <div class="flex items-center gap-2">
-            <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1ec] text-brand"
-              aria-hidden="true"
-            >
-              <MapPin size={14} />
-            </span>
-            <p class="m-0 text-[13px] font-semibold text-[#1c0b1e]">{heroVenue}</p>
-          </div>
-        {/if}
-      </div>
-    </div>
-
-    {#if showAboutBlock}
-      <div class="px-0">
-        <EventAboutOrganizer
-          description={aboutDescription}
-          organizerName={event.organizer}
-        />
-      </div>
-    {/if}
-
+  <EventDetailHero
+    title={event.name}
+    category={event.category}
+    dateTime={heroDateTime}
+    venue={heroVenue}
+    image={event.image}
+  >
     <EventPurchaseCard
       {ticketTypes}
       {selectedTickets}
       {bookingFee}
       {totalWithFee}
       {ctaLabel}
-      disclaimer=""
+      {disclaimer}
       disabled={totalSelected === 0}
       loading={false}
       onQuantityChange={handleQuantityChange}
       onPrimary={handlePrimary}
     />
-  </div>
+  </EventDetailHero>
 
-  <!-- Desktop — Figma 759:1333 / 154:123 -->
-  <div class="hidden lg:block">
-    <EventDetailHero
-      title={event.name}
-      dateTime={heroDateTime}
-      venue={heroVenue}
-      badge={heroBadge}
-      image={event.image}
-    >
-      <EventPurchaseCard
-        {ticketTypes}
-        {selectedTickets}
-        {bookingFee}
-        {totalWithFee}
-        {ctaLabel}
-        {disclaimer}
-        disabled={totalSelected === 0}
-        loading={false}
-        onQuantityChange={handleQuantityChange}
-        onPrimary={handlePrimary}
-      />
-    </EventDetailHero>
-
-    <div class="flex flex-col gap-8 px-5 pb-16 pt-10 md:px-20 md:pb-20">
-      <div class="h-px w-full bg-paper-border" aria-hidden="true"></div>
-
+  <div
+    class="bg-paper-cream bg-[radial-gradient(circle,rgba(255,90,31,0.08)_1px,transparent_1px)] bg-[length:20px_20px]"
+  >
+    <div class="mx-auto flex max-w-[1160px] flex-col gap-8 px-4 py-8 lg:px-8 lg:py-10">
       {#if showAboutBlock}
         <EventAboutOrganizer
           description={aboutDescription}
