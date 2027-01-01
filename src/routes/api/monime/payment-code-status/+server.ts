@@ -2,6 +2,8 @@ import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import {
   fetchPaymentCodeFromMonime,
+  paymentCodeSettled,
+  publicPaymentCodeStatus,
   rememberResolvedReceiptKeys,
 } from "$lib/server/payments";
 import { checkoutBuyerId } from "$lib/server/auth/guestCheckout";
@@ -27,13 +29,17 @@ export const GET: RequestHandler = async ({ url, locals, cookies }) => {
     if (!code || String(meta.buyer_id || "") !== buyerId) {
       return json({ success: false, error: "Not found" }, { status: 404 });
     }
-    await rememberResolvedReceiptKeys(
-      codeId,
-      code,
-      meta.payment_method ? String(meta.payment_method) : null
-    );
-    const safeCode = { ...code };
-    delete safeCode.processedPaymentData;
+    if (paymentCodeSettled(code.status)) {
+      await rememberResolvedReceiptKeys(
+        codeId,
+        code,
+        meta.payment_method ? String(meta.payment_method) : null
+      );
+    }
+    const safeCode = publicPaymentCodeStatus(code);
+    if (!safeCode) {
+      return json({ success: false, error: "Not found" }, { status: 404 });
+    }
     return json({ success: true, data: safeCode });
   } catch (error) {
     console.error("Payment code status error:", error);

@@ -5,6 +5,7 @@ import {
   createCheckoutHold,
   createPaymentCode,
   fetchPaymentCodeFromMonime,
+  findPendingHold,
   listRecentReplacedHolds,
   parsePrivateIssueQty,
   parseSelectedTickets,
@@ -12,12 +13,14 @@ import {
   privateIssueFeeTotal,
   PRIVATE_ISSUE_FEE_NLE,
   PRIVATE_ISSUE_MAX_QTY,
+  publicPaymentCode,
   recordPendingPrivateIssuePayment,
   updateHold,
   validateCheckoutQuote,
   type ReplacedHold,
 } from "$lib/server/payments";
-import { assertPrivateEventOwnedByUser } from "$lib/server/events";
+import { assertPrivateEventOwnedByUser, canIssuePrivateTickets } from "$lib/server/events";
+import { getServerSupabase } from "$lib/server/db";
 import { getLedgerKey } from "$lib/server/wallet";
 import { normalizeSlPhone } from "$lib/server/auth/phone";
 import {
@@ -256,6 +259,17 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
       if (!check.ok) {
         return json({ success: false, error: check.error }, { status: check.status });
       }
+      const { data: privateEvent } = await getServerSupabase()
+        .from("events")
+        .select("event_visibility, sales_state, date, time, end_time")
+        .eq("id", eventId)
+        .maybeSingle();
+      if (!canIssuePrivateTickets(privateEvent)) {
+        return json(
+          { success: false, error: "Private tickets are not open for this event." },
+          { status: 409 }
+        );
+      }
       if (
         body.amount?.currency !== "SLE" ||
         Number(body.amount?.value) !== privateIssueChargeCents(qty)
@@ -274,42 +288,102 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
       metadata.fee_total = String(privateIssueFeeTotal(qty));
       privateIssue = { eventId, qty };
     } else {
-      const quote = await validateCheckoutQuote({
-        metadata: body.metadata,
-        amount: body.amount,
-      });
-      if (!quote.ok) {
-        return json(
-          { success: false, error: quote.message, code: quote.code },
-          { status: 409 }
-        );
+      const eventId = String(body.metadata?.event_id || "").trim();
+      const pending = eventId
+        ? await findPendingHold({ eventId, buyerId })
+        : null;
+
+      if (pending && !pending.payment_code_id && pending.payment_method !== paymentMethod) {
+        await updateHold(pending.id, { payment_method: paymentMethod });
+        pending.payment_method = paymentMethod;
       }
 
-      const hold = await createCheckoutHold({
-        eventId: quote.eventId,
-        buyerId,
-        selectedTickets: quote.selected,
-        amount: quote.chargeCents / 100,
-        paymentMethod,
-      });
-      if (!hold.ok) {
-        return json(
-          { success: false, error: hold.message, code: hold.code },
-          { status: 409 }
-        );
+      if (pending?.payment_code_id) {
+        let remote: Record<string, unknown> | null = null;
+        try {
+          remote = await fetchPaymentCodeFromMonime(pending.payment_code_id);
+        } catch (err) {
+          console.warn("[payment-code] could not read pending code", err);
+        }
+        const status = codeStatus(remote);
+        const ussd = ussdOf(remote);
+        if (
+          remote &&
+          ussd &&
+          !SETTLED_CODE_STATUSES.has(status) &&
+          remote.enable !== false
+        ) {
+          const seconds = expiresInSeconds(remote);
+          return json(
+            {
+              success: false,
+              error: FINISH_CODE_MESSAGE,
+              code: "previous_code_active",
+              paymentCodeId: pending.payment_code_id,
+              ussdCode: ussd,
+              paymentMethod: pending.payment_method,
+              ...(seconds ? { expiresInSeconds: seconds } : {}),
+            },
+            { status: 409 }
+          );
+        }
       }
-      holdId = hold.holdId;
-      metadata.hold_id = hold.holdId;
+
+      let quoteEventId = eventId;
+      let replacedCodeIds: string[] = [];
+      let quote = {
+        selected: parseSelectedTickets(body.metadata?.selected_tickets) || {},
+        chargeCents: Number(body.amount?.value) || 0,
+      };
+      if (pending) {
+        holdId = pending.id;
+        metadata.hold_id = pending.id;
+        quoteEventId = pending.event_id;
+        quote = {
+          selected: parseSelectedTickets(pending.selected_tickets) || {},
+          chargeCents: Math.round(Number(pending.amount) * 100),
+        };
+      } else {
+        const checked = await validateCheckoutQuote({
+          metadata: body.metadata,
+          amount: body.amount,
+        });
+        if (!checked.ok) {
+          return json(
+            { success: false, error: checked.message, code: checked.code },
+            { status: 409 }
+          );
+        }
+        quote = { selected: checked.selected, chargeCents: checked.chargeCents };
+
+        const hold = await createCheckoutHold({
+          eventId: checked.eventId,
+          buyerId,
+          selectedTickets: checked.selected,
+          amount: checked.chargeCents / 100,
+          paymentMethod,
+        });
+        if (!hold.ok) {
+          return json(
+            { success: false, error: hold.message, code: hold.code },
+            { status: 409 }
+          );
+        }
+        holdId = hold.holdId;
+        metadata.hold_id = hold.holdId;
+        quoteEventId = checked.eventId;
+        replacedCodeIds = hold.replacedCodeIds;
+      }
 
       // The buyer's earlier code for this event would buy the same ticket twice.
       const recent = await listRecentReplacedHolds({
-        eventId: quote.eventId,
+        eventId: quoteEventId,
         buyerId,
       });
       const byCode = new Map(recent.map((row) => [row.paymentCodeId, row]));
       const codeIds = [
         ...new Set([
-          ...hold.replacedCodeIds,
+          ...replacedCodeIds,
           ...recent.map((row) => row.paymentCodeId),
         ]),
       ];
@@ -444,7 +518,6 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
         {
           success: false,
           error: result.error,
-          details: result.details,
           isInfrastructureError: result.isInfrastructureError,
         },
         { status: result.status }
@@ -467,7 +540,20 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
       if (error) console.error("[payment-code] pending private issue row", error);
     }
 
-    return json({ success: true, data: result.data });
+    const publicCode = publicPaymentCode(result.data);
+    if (!publicCode?.ussdCode) {
+      if (holdId) {
+        await updateHold(holdId, {
+          status: "failed",
+          error: "Payment code response was incomplete",
+        });
+      }
+      return json(
+        { success: false, error: "Failed to create payment code" },
+        { status: 502 }
+      );
+    }
+    return json({ success: true, data: publicCode });
   } catch (error) {
     return json(
       {

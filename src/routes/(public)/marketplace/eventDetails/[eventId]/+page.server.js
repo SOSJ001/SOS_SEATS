@@ -1,6 +1,11 @@
 import { error } from "@sveltejs/kit";
 import { getEventById, loadPublicEvents, supabase } from "$lib/supabase";
-import { getMaxPerOrder, isEventOnSale } from "$lib/server/events";
+import {
+  getMaxPerOrder,
+  canBuyEvent,
+  isEventOpenForMarketplace,
+  canShareMarketplaceEvent,
+} from "$lib/server/events";
 import { DEFAULT_CATEGORY } from "$lib/eventCategories";
 import { getActiveHoldCounts } from "$lib/server/payments";
 import { PLATFORM_SHARE, shareBlurb } from "$lib/share/meta.js";
@@ -14,6 +19,9 @@ export async function load({ params, locals }) {
 
   const eventData = await getEventById(eventId);
   if (!eventData) {
+    throw error(404, "Event not found");
+  }
+  if (!isEventOpenForMarketplace(eventData)) {
     throw error(404, "Event not found");
   }
   eventData.ticket_types = (eventData.ticket_types || []).filter(
@@ -81,10 +89,13 @@ export async function load({ params, locals }) {
     is_free_event: !!isFreeEvent,
     event_visibility: eventData.event_visibility || "public",
     status: eventData.status || "",
+    sales_state: eventData.sales_state || "open",
+    end_time: eventData.end_time || "",
+    canBuy: canBuyEvent(eventData),
   };
 
   const placeLine = [event.date, event.venue].filter(Boolean).join(" at ");
-  const share = isEventOnSale(eventData)
+  const share = canShareMarketplaceEvent(eventData)
     ? {
         title: event.name || PLATFORM_SHARE.title,
         description: shareBlurb(

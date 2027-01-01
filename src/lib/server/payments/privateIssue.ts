@@ -8,6 +8,7 @@ import { getServerSupabase } from "$lib/server/db";
 import { insertWalletTransaction, updateWalletTransaction } from "$lib/server/wallet";
 import { getWalletSummary } from "$lib/server/wallet/summary";
 import { assertPrivateEventOwnedByUser } from "$lib/server/events";
+import { canIssuePrivateTickets } from "$lib/server/events/onSale";
 import { fetchPaymentCodeFromMonime } from "./fulfillPaymentCode";
 import {
   PRIVATE_ISSUE_FEE_NLE,
@@ -94,6 +95,18 @@ export async function issuePrivateTicketsWithWallet(opts: {
   }
   const check = await assertPrivateEventOwnedByUser(opts.eventId, opts.userId);
   if (!check.ok) return { success: false, error: check.error, status: check.status };
+  const { data: privateEvent } = await getServerSupabase()
+    .from("events")
+    .select("event_visibility, sales_state, date, time, end_time")
+    .eq("id", opts.eventId)
+    .maybeSingle();
+  if (!canIssuePrivateTickets(privateEvent)) {
+    return {
+      success: false,
+      error: "Private tickets are not open for this event.",
+      status: 409,
+    };
+  }
 
   const feeTotal = privateIssueFeeTotal(qty);
   const ledgerKey = opts.walletAddress || `user:${opts.userId}`;

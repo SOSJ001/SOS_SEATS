@@ -42,7 +42,7 @@
     !!summary && summary.available > 0 && !summary.withdrawalInProgress;
   $: withdrawNote =
     summary && !summary.withdrawalInProgress && summary.available <= 0 && summary.pending > 0
-      ? "Ticket money becomes available 24 hours after your event starts."
+      ? "Ticket money becomes available 24 hours after your event ends."
           : null;
   $: loadFailed = summaryError || historyError;
 

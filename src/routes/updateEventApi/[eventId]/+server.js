@@ -83,6 +83,31 @@ export async function PUT({ request, locals, params }) {
     }
     const { payload, ticketTypes, clearSellableTypes } = validated.value;
 
+    if (state.hasTicketSales) {
+      const nextDate = payload.date !== undefined ? String(payload.date) : null;
+      const nextTime =
+        payload.time !== undefined ? String(payload.time).slice(0, 5) : null;
+      const nextEnd =
+        payload.end_time !== undefined ? String(payload.end_time).slice(0, 5) : null;
+      const storedDate = String(state.date || "").slice(0, 10);
+      const storedTime = String(state.time || "").slice(0, 5);
+      const storedEnd = String(state.end_time || "").slice(0, 5);
+      if (
+        (nextDate && nextDate !== storedDate) ||
+        (nextTime && nextTime !== storedTime) ||
+        (nextEnd && nextEnd !== storedEnd)
+      ) {
+        return json(
+          {
+            success: false,
+            error:
+              "Tickets have already been sold, so the date, start time, and end time can't be changed",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     if (
       payload.is_free_event !== undefined &&
       payload.is_free_event !== state.is_free_event &&

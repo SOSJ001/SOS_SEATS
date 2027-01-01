@@ -5,6 +5,7 @@
   import CheckCircle2 from "lucide-svelte/icons/check-circle-2";
   import Ticket from "lucide-svelte/icons/ticket";
   import Lock from "lucide-svelte/icons/lock";
+  import LockOpen from "lucide-svelte/icons/lock-open";
   import ArrowRight from "lucide-svelte/icons/arrow-right";
   import {
     calculateOrganiserPlatformFee,
@@ -12,6 +13,11 @@
     getPlatformFeePercent,
   } from "$lib/fees";
   import { isPrivateEvent, isPrivateInviteName } from "$lib/eventVisibility.js";
+  import {
+    escrowReleaseMs,
+    formatEscrowRelease,
+    isEscrowUnlocked,
+  } from "$lib/eventEnd";
 
   /** @type {any} */
   export let event = null;
@@ -102,7 +108,9 @@
     );
   }).length;
   $: mixRows = buildMix(event?.paymentMix);
-  $: releaseAt = releaseWhen(event?.rawDate, event?.time);
+  $: releaseMs = escrowReleaseMs(event);
+  $: releaseAt = formatEscrowRelease(releaseMs);
+  $: escrowUnlocked = isEscrowUnlocked(event);
   $: issueHref = `/dashboard/events/eventDetails?id=${encodeURIComponent(
     event?.id || ""
   )}&tab=generate`;
@@ -171,24 +179,6 @@
       color: METHOD_COLORS[row.method] || FALLBACK_COLORS[i % FALLBACK_COLORS.length],
       pct: total > 0 ? Math.round((row.amount / total) * 100) : 0,
     }));
-  }
-
-  /** 24h after the Freetown start. Date-only strings are not passed to Date(). */
-  function releaseWhen(rawDate, time) {
-    const day = String(rawDate || "").slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
-    const match = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
-    const hours = match ? Math.min(23, parseInt(match[1], 10)) : 0;
-    const mins = match ? Math.min(59, parseInt(match[2], 10)) : 0;
-    const [y, m, d] = day.split("-").map((n) => parseInt(n, 10));
-    const release = new Date(Date.UTC(y, m - 1, d, hours, mins) + 24 * 60 * 60 * 1000);
-    return new Intl.DateTimeFormat("en-US", {
-      timeZone: "UTC",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(release);
   }
 
   function countLabel(n, singular, plural) {
@@ -409,18 +399,34 @@
           </div>
         </div>
 
-        <div class="mt-3.5 flex items-center justify-between gap-3 rounded-[14px] border border-brand/30 bg-brand-soft px-3.5 py-3">
+        <div
+          class="mt-3.5 flex items-center justify-between gap-3 rounded-[14px] border px-3.5 py-3 {escrowUnlocked
+            ? 'border-accent-green/30 bg-accent-green-soft'
+            : 'border-brand/30 bg-brand-soft'}"
+        >
           <div class="flex min-w-0 items-center gap-2.5">
-            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-paper text-brand" aria-hidden="true">
-              <Lock class="h-3.5 w-3.5" />
+            <span
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-paper {escrowUnlocked
+                ? 'text-accent-green'
+                : 'text-brand'}"
+              aria-hidden="true"
+            >
+              {#if escrowUnlocked}
+                <LockOpen class="h-3.5 w-3.5" />
+              {:else}
+                <Lock class="h-3.5 w-3.5" />
+              {/if}
             </span>
             <div class="min-w-0">
-              {#if releaseAt}
+              {#if escrowUnlocked}
+                <p class="m-0 text-[12px] font-bold text-ink">Escrow unlocked</p>
+                <p class="m-0 text-[11px] text-ink-secondary">Ticket money is available in your wallet.</p>
+              {:else if releaseAt}
                 <p class="m-0 text-[12px] font-bold text-ink">In Escrow • Unlocks {releaseAt}</p>
-                <p class="m-0 text-[11px] text-ink-secondary">Available 24h after event start</p>
+                <p class="m-0 text-[11px] text-ink-secondary">Available 24h after event end</p>
               {:else}
                 <p class="m-0 text-[12px] font-bold text-ink">In Escrow</p>
-                <p class="m-0 text-[11px] text-ink-secondary">Ticket money becomes available 24 hours after your event starts.</p>
+                <p class="m-0 text-[11px] text-ink-secondary">Ticket money becomes available 24 hours after your event ends.</p>
               {/if}
             </div>
           </div>

@@ -231,6 +231,7 @@
       {disclaimer}
       disabled={totalSelected === 0}
       loading={false}
+      salesOpen={event?.canBuy !== false}
       onQuantityChange={handleQuantityChange}
       onPrimary={handlePrimary}
     />

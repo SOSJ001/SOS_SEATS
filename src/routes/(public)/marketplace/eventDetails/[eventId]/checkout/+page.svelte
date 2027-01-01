@@ -43,7 +43,13 @@
   let phone = "";
   let buyerName = "";
   let creating = false;
+  let quotedMethod = "";
+  let storingQuote = false;
   $: guestCheckout = Boolean(data?.guest);
+  $: if (ready && paymentMethod && paymentMethod !== quotedMethod) {
+    quotedMethod = paymentMethod;
+    storeQuote();
+  }
 
   /** @type {null | {
    *   paymentCodeId: string,
@@ -376,14 +382,51 @@
     }
   }
 
+  async function storeQuote() {
+    const { totalPrice } = buildTicketDetails();
+    if (totalPrice <= 0 || storingQuote) return;
+    storingQuote = true;
+    const fee = calculateBookingFee(totalPrice);
+    try {
+      await fetch("/api/checkout/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventId,
+          selectedTickets,
+          paymentMethod,
+          amount: {
+            currency: "SLE",
+            value: Math.round((totalPrice + fee) * 100),
+          },
+        }),
+      });
+    } catch {
+      /* quote store is retried when the payment code is created */
+    } finally {
+      storingQuote = false;
+    }
+  }
+
   onMount(() => {
     try {
+      const pending = data?.pendingHold;
       const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (!raw) {
+      let parsed = null;
+      if (pending?.selectedTickets) {
+        parsed = {
+          ...(raw ? JSON.parse(raw) : {}),
+          eventId,
+          selectedTickets: pending.selectedTickets,
+          paymentMethod: pending.paymentMethod,
+        };
+      } else if (raw) {
+        parsed = JSON.parse(raw);
+      }
+      if (!parsed) {
         bounceToEvent();
         return;
       }
-      const parsed = JSON.parse(raw);
       if (
         !parsed ||
         parsed.eventId !== eventId ||
@@ -436,6 +479,8 @@
       }
 
       ready = true;
+      quotedMethod = paymentMethod;
+      storeQuote();
     } catch {
       sessionStorage.removeItem(STORAGE_KEY);
       bounceToEvent();

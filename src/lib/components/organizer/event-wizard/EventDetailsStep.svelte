@@ -9,6 +9,7 @@
   import CoverUpload from "$lib/components/organizer/event-wizard/CoverUpload.svelte";
   import VisibilityPicker from "$lib/components/organizer/event-wizard/VisibilityPicker.svelte";
   import { loadEventDraft, saveEventDraft } from "$lib/client/eventDraft";
+  import { defaultEndTime } from "$lib/eventEnd";
   import { draftVisibility, draftIsPrivate } from "$lib/client/wizardSteps";
   import { compressImage } from "$lib/client/compressImage";
   import { DEFAULT_CATEGORY } from "$lib/eventCategories";
@@ -30,6 +31,7 @@
     category: "",
     date: "",
     time: "",
+    end_time: "",
     location: "",
     description: "",
     imagePreview: null,
@@ -43,10 +45,14 @@
   let compressing = false;
 
   $: isEdit = mode === "edit";
+  $: if (eventData?.time && !eventData?.end_time) {
+    eventData.end_time = defaultEndTime(eventData.time);
+  }
   $: exitHref = isEdit && event?.id
     ? `/dashboard/events/eventDetails?id=${event.id}`
     : "/dashboard/events";
   $: isPrivate = draftIsPrivate(eventData);
+  $: scheduleLocked = isEdit && !!event?.hasTicketSales;
   $: privateLockedReason =
     isEdit && event?.hasTicketSales
       ? "Tickets have already been sold, so this event can't be made private."
@@ -67,6 +73,9 @@
       eventData.organizer = userName;
     }
     eventData.event_visibility = draftIsPrivate(eventData) ? "private" : "public";
+    if (!eventData.end_time && eventData.time) {
+      eventData.end_time = defaultEndTime(eventData.time);
+    }
     draftVisibility.set(eventData.event_visibility);
   });
 
@@ -128,6 +137,7 @@
     if (!eventData.name?.trim()) errors.name = "Event name is required";
     if (!eventData.date) errors.date = "Event date is required";
     if (!eventData.time) errors.time = "Event time is required";
+    if (!eventData.end_time) errors.end_time = "Event end time is required";
     if (!eventData.location?.trim()) errors.location = "Venue location is required";
     return Object.keys(errors).length === 0;
   }
@@ -185,22 +195,37 @@
           placeholder="Provide basic schedules, artist lineups, or custom notices here..."
         />
 
+        <WizardField
+          id="date"
+          label="Date"
+          type="date"
+          bind:value={eventData.date}
+          error={errors.date || ""}
+          disabled={scheduleLocked}
+        />
         <div class="grid grid-cols-2 gap-3">
           <WizardField
-            id="date"
-            label="Date"
-            type="date"
-            bind:value={eventData.date}
-            error={errors.date || ""}
-          />
-          <WizardField
             id="time"
-            label="Time"
+            label="Start time"
             type="time"
             bind:value={eventData.time}
             error={errors.time || ""}
+            disabled={scheduleLocked}
+          />
+          <WizardField
+            id="end_time"
+            label="End time"
+            type="time"
+            bind:value={eventData.end_time}
+            error={errors.end_time || ""}
+            disabled={scheduleLocked}
           />
         </div>
+        {#if scheduleLocked}
+          <p class="m-0 text-[12px] text-ink-secondary">
+            Tickets have already been sold, so the date, start time, and end time are locked.
+          </p>
+        {/if}
 
         <WizardField
           id="location"

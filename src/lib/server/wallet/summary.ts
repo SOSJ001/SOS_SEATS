@@ -1,12 +1,13 @@
 /**
  * Organiser wallet figures and history (roadmap 8.1).
  * The 5% platform fee is taken at sale; ticket money is held until 24 hours
- * after the event starts. Do not import from client components, and do not
+ * after the event ends. Do not import from client components, and do not
  * import from $lib/server/payments/privateIssue (it imports this file).
  */
 import { getServerSupabase } from "$lib/server/db";
 import { expireStalePayments } from "$lib/server/payments/checkoutHolds";
 import { calculateSaleSplit } from "$lib/fees";
+import { payoutEndMs } from "$lib/eventEnd";
 import { listOrganizerOrders, RESERVED_WITHDRAWAL_STATUSES } from "./index";
 
 const HOLD_MS = 24 * 60 * 60 * 1000;
@@ -89,20 +90,20 @@ type Sale = {
 };
 
 /**
- * When an event's ticket money becomes withdrawable: start time plus 24 hours.
- * Event date and time are stored without a time zone and read as UTC
- * (Sierra Leone is on GMT all year).
+ * When an event's ticket money becomes withdrawable: payout end plus 24 hours.
+ * The payout end is the snapshot stored once tickets have sold, otherwise the
+ * live event end. Event date and time are stored without a time zone and read
+ * as UTC (Sierra Leone is on GMT all year).
  */
-export function getReleaseAt(
-  date: string | null | undefined,
-  time: string | null | undefined
-): Date | null {
-  const [y, m, d] = String(date || "").slice(0, 10).split("-").map(Number);
-  if (!y || !m || !d) return null;
-  const [hh = 0, mm = 0, ss = 0] = String(time || "00:00:00")
-    .split(":")
-    .map((part) => Number(part) || 0);
-  return new Date(Date.UTC(y, m - 1, d, hh, mm, Math.floor(ss)) + HOLD_MS);
+export function getReleaseAt(event: {
+  date?: string | null;
+  time?: string | null;
+  end_time?: string | null;
+  payout_end_at?: string | null;
+} | null | undefined): Date | null {
+  const end = payoutEndMs(event || {});
+  if (end == null) return null;
+  return new Date(end + HOLD_MS);
 }
 
 async function loadSales(userId: string, now: Date, maxRows?: number): Promise<Sale[]> {
@@ -114,13 +115,13 @@ async function loadSales(userId: string, now: Date, maxRows?: number): Promise<S
       limit: PAGE_SIZE,
       offset,
       select:
-        "id, created_at, total_amount, order_number, event_id, events!inner(id, name, user_id, date, time, status)",
+        "id, created_at, total_amount, order_number, event_id, events!inner(id, name, user_id, date, time, end_time, payout_end_at, status)",
     });
     if (error) throw new Error(error);
 
     for (const o of data) {
       const event = Array.isArray(o.events) ? o.events[0] : o.events;
-      const releaseAt = getReleaseAt(event?.date, event?.time);
+      const releaseAt = getReleaseAt(event);
       const cancelled = event?.status === "cancelled";
       sales.push({
         id: o.id,

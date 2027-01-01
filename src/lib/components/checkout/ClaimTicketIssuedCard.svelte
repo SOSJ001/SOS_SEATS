@@ -23,6 +23,7 @@
   export let shareUrl = "/marketplace";
   export let primaryHref = "/dashboard/my-tickets";
   export let browseHref = "/marketplace";
+  export let checkedIn = false;
 
   $: ticketWord = ticketCount === 1 ? "ticket" : "tickets";
   $: subcopy =
@@ -80,7 +81,7 @@
     <span
       class="rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
     >
-      Valid
+      {checkedIn ? "Checked In" : "Valid"}
     </span>
     <p class="m-0 font-medium text-[#475569]">
       {ticketCount} free {ticketWord} claimed for

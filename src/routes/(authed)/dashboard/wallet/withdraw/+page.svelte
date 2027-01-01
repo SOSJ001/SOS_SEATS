@@ -89,7 +89,7 @@
   $: nothingToWithdraw = !!summary && !inProgress && summary.available <= 0;
   $: blockedNote = nothingToWithdraw
     ? summary && summary.pending > 0
-      ? "Ticket money becomes available 24 hours after your event starts."
+      ? "Ticket money becomes available 24 hours after your event ends."
       : "You have no money to withdraw yet."
     : null;
   $: formDisabled = submitting || !summary || !!inProgress || nothingToWithdraw;

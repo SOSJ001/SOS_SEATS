@@ -55,7 +55,7 @@ export async function POST({ request, locals }) {
     const db = getServerSupabase();
     const { data: event } = await db
       .from("events")
-      .select("id, status, event_visibility")
+      .select("id, status, event_visibility, sales_state, date, time, end_time")
       .eq("id", eventId)
       .maybeSingle();
     if (!isEventOnSale(event)) {

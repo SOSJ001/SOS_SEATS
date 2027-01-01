@@ -180,7 +180,7 @@ export async function loadStaffEligibleEvents(organizerId: string): Promise<Staf
   const today = doorToday();
   const { data, error } = await db
     .from("events")
-    .select("id, name, date")
+    .select("id, name, date, time, end_time")
     .eq("user_id", organizerId)
     .eq("status", "published")
     .gte("date", today)
@@ -191,7 +191,7 @@ export async function loadStaffEligibleEvents(organizerId: string): Promise<Staf
     id: e.id,
     name: e.name || "Untitled event",
     date: e.date || null,
-    phase: phaseFor(e.date, today),
+    phase: phaseFor(e),
   }));
 }
 
@@ -393,11 +393,10 @@ export async function inviteStaff(input: {
 
 export async function listOrganizerStaff(organizerId: string): Promise<StaffMember[]> {
   const db = getServerSupabase();
-  const today = doorToday();
   const { data, error } = await db
     .from("door_staff")
     .select(
-      "id, login_type, login_email, login_phone, label, created_at, door_staff_events(event_id, events(id, name, date))"
+      "id, login_type, login_email, login_phone, label, created_at, door_staff_events(event_id, events(id, name, date, time, end_time))"
     )
     .eq("organizer_user_id", organizerId)
     .is("revoked_at", null)
@@ -412,7 +411,7 @@ export async function listOrganizerStaff(organizerId: string): Promise<StaffMemb
         id: e.id,
         name: e.name || "Untitled event",
         date: e.date || null,
-        phase: phaseFor(e.date, today),
+        phase: phaseFor(e),
       }))
       .sort((a: StaffEvent, b: StaffEvent) =>
         String(a.date || "").localeCompare(String(b.date || ""))

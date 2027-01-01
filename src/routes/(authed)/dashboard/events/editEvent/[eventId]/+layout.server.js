@@ -40,6 +40,7 @@ export async function load({ params, locals }) {
       description: event.description,
       date: event.date,
       time: event.time,
+      end_time: event.end_time,
       location: event.location,
       imageUrl: coverUrl(event.image),
       is_free_event: !!event.is_free_event,

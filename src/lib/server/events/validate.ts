@@ -284,6 +284,14 @@ export function validateEventInput(
     if (!isValidTime(v)) return err("Event time must be HH:MM");
     payload.time = v;
   }
+  if (has("end_time")) {
+    const v = String(b.end_time ?? "").trim();
+    if (!v) return err("Event end time is required");
+    if (!isValidTime(v)) return err("Event end time must be HH:MM");
+    payload.end_time = v;
+  } else if (mode === "create") {
+    return err("Event end time is required");
+  }
 
   if (has("is_free_event")) {
     const v = b.is_free_event ?? false;

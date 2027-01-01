@@ -1,7 +1,11 @@
-import { error } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import { getEventById } from "$lib/supabase";
-import { getActiveHoldCounts } from "$lib/server/payments";
+import { findPendingHold, getActiveHoldCounts } from "$lib/server/payments";
 import { ensureGuestCheckoutId } from "$lib/server/auth/guestCheckout";
+import {
+  canBuyEvent,
+  isEventOpenForMarketplace,
+} from "$lib/server/events/onSale";
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ params, locals, cookies }) {
@@ -16,6 +20,15 @@ export async function load({ params, locals, cookies }) {
   const eventData = await getEventById(eventId);
   if (!eventData) {
     throw error(404, "Event not found");
+  }
+
+  const pendingHold = await findPendingHold({ eventId, buyerId });
+  const inProgress = Boolean(pendingHold);
+  if (!inProgress && !isEventOpenForMarketplace(eventData)) {
+    throw error(404, "Event not found");
+  }
+  if (!inProgress && !canBuyEvent(eventData)) {
+    throw redirect(302, `/marketplace/eventDetails/${eventId}`);
   }
   eventData.ticket_types = (eventData.ticket_types || []).filter(
     (/** @type {any} */ ticket) => ticket.is_active !== false
@@ -52,5 +65,12 @@ export async function load({ params, locals, cookies }) {
     ticketTypes,
     userName: locals.userName ?? null,
     guest,
+    pendingHold: pendingHold
+      ? {
+          selectedTickets: pendingHold.selected_tickets,
+          paymentMethod: pendingHold.payment_method,
+          paymentCodeId: pendingHold.payment_code_id,
+        }
+      : null,
   };
 }

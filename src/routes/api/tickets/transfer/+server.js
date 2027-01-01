@@ -1,6 +1,7 @@
 import { json } from "@sveltejs/kit";
 import {
   loadTransferTicket,
+  ownedTransferTicketEventEnded,
   validateTransferRecipient,
   transferTicket,
 } from "$lib/server/tickets/transfers";
@@ -28,6 +29,17 @@ export async function POST({ request, locals }) {
       return json(
         { success: false, error: "Missing required fields" },
         { status: 400 }
+      );
+    }
+
+    if (await ownedTransferTicketEventEnded(locals.userId, ticketId)) {
+      return json(
+        {
+          success: false,
+          code: "event_ended",
+          error: "This event has already ended",
+        },
+        { status: 409 }
       );
     }
 

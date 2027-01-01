@@ -1,5 +1,6 @@
 import { error, redirect } from "@sveltejs/kit";
 import { getEventById } from "$lib/supabase";
+import { canBuyEvent, isEventOpenForMarketplace } from "$lib/server/events/onSale";
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ params, locals }) {
@@ -15,6 +16,9 @@ export async function load({ params, locals }) {
 
   const eventData = await getEventById(eventId);
   if (!eventData) {
+    throw error(404, "Event not found");
+  }
+  if (!isEventOpenForMarketplace(eventData) || !canBuyEvent(eventData)) {
     throw error(404, "Event not found");
   }
   eventData.ticket_types = (eventData.ticket_types || []).filter(

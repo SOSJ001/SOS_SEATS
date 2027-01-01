@@ -1,8 +1,14 @@
 import { error, redirect } from "@sveltejs/kit";
 import { getEventById } from "$lib/supabase";
+import { findPendingHold } from "$lib/server/payments";
+import { ensureGuestCheckoutId } from "$lib/server/auth/guestCheckout";
+import {
+  canBuyEvent,
+  isEventOpenForMarketplace,
+} from "$lib/server/events/onSale";
 
 /** @type {import('./$types').PageServerLoad} */
-export async function load({ params, locals, url }) {
+export async function load({ params, locals, url, cookies }) {
   const eventId = params.eventId;
   if (!eventId) {
     throw error(404, "Event not found");
@@ -17,6 +23,21 @@ export async function load({ params, locals, url }) {
 
   const eventData = await getEventById(eventId);
   if (!eventData) {
+    throw error(404, "Event not found");
+  }
+
+  const guestId = ensureGuestCheckoutId(cookies);
+  const pendingHold =
+    intent === "checkout"
+      ? await findPendingHold({ eventId, buyerId: guestId })
+      : null;
+  if (!pendingHold && !isEventOpenForMarketplace(eventData)) {
+    throw error(404, "Event not found");
+  }
+  if (!pendingHold && intent === "checkout" && !canBuyEvent(eventData)) {
+    throw redirect(302, `/marketplace/eventDetails/${eventId}`);
+  }
+  if (!pendingHold && intent === "claim" && !canBuyEvent(eventData)) {
     throw error(404, "Event not found");
   }
 

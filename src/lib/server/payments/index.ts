@@ -34,6 +34,12 @@ export {
 } from "./fulfillPaymentCode";
 export { fetchPaymentCodeFromMonime } from "./fetchPaymentCode";
 export { fetchPaymentFromMonime } from "./fetchPayment";
+export {
+  publicPaymentCode,
+  publicPaymentCodeStatus,
+  paymentCodeSettled,
+  type PublicPaymentCode,
+} from "./publicPaymentCode";
 // Receipt keys: channel_reference is the Monime order number for both wallets.
 // channel_reference_alt is the mobile money operator transaction ID.
 export {
@@ -66,6 +72,7 @@ export { cancelMonimePaymentCode, type CancelPaymentCodeResult } from "./cancelP
 export {
   createCheckoutHold,
   updateHold,
+  findPendingHold,
   findHoldForPaymentCode,
   getActiveHoldCounts,
   listRecentReplacedHolds,

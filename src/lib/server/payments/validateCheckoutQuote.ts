@@ -45,7 +45,7 @@ export async function validateCheckoutQuote(input: {
   const supabase = getServerSupabase();
   const { data: event, error: eventError } = await supabase
     .from("events")
-    .select("status, event_visibility")
+    .select("status, event_visibility, sales_state, date, time, end_time")
     .eq("id", eventId)
     .maybeSingle();
   if (eventError) {

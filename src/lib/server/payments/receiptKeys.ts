@@ -438,7 +438,11 @@ export async function resolveReceiptKeys(
     payment,
   });
 
-  if (!keys.channelReference || !keys.channelReferenceAlt || !keys.payerMsisdn) {
+  const paymentHappened = Boolean(processed) || Boolean(paymentId);
+  if (
+    paymentHappened &&
+    (!keys.channelReference || !keys.channelReferenceAlt || !keys.payerMsisdn)
+  ) {
     const channel = asRecord(processed?.channelData);
     const paymentChannel = asRecord(payment?.channel);
     const metadata = asRecord(code?.metadata);

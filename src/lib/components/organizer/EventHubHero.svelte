@@ -7,17 +7,19 @@
   import Share2 from "lucide-svelte/icons/share-2";
   import Pencil from "lucide-svelte/icons/pencil";
   import Calendar from "lucide-svelte/icons/calendar";
+  import { invalidateAll } from "$app/navigation";
   import EventCover from "$lib/components/event/EventCover.svelte";
+  import EventHubSalesActions from "$lib/components/organizer/EventHubSalesActions.svelte";
   import ShareEventModal from "$lib/components/ShareEventModal.svelte";
-  import {
-    canShareEvent,
-    isPastDate,
-  } from "$lib/components/organizer/events/mapOrganiserEvent.js";
+  import { canShareEvent } from "$lib/components/organizer/events/mapOrganiserEvent.js";
+  import { isEventOver } from "$lib/eventEnd";
+  import { showToast } from "$lib/store";
 
   /** @type {any} */
   export let event = null;
 
   let shareOpen = false;
+  let salesBusy = false;
 
   $: dateVenueLine = (() => {
     const datePart = formatShortDate(event?.rawDate);
@@ -27,14 +29,37 @@
 
   $: canShare = canShareEvent(event);
   $: statusKey = String(event?.status || "draft").toLowerCase();
-  $: past = isPastDate(event?.rawDate);
-  $: liveSelling =
-    (statusKey === "published" || statusKey === "live") && !past;
+  $: salesState = String(event?.sales_state || "open").toLowerCase();
+  $: over = isEventOver({
+    date: event?.rawDate,
+    time: event?.time,
+    end_time: event?.end_time,
+  });
+  $: canBuy =
+    statusKey === "published" &&
+    salesState === "open" &&
+    String(event?.event_visibility || "public") === "public" &&
+    !over;
+  $: liveSelling = canBuy;
   $: ended =
     statusKey === "cancelled" ||
     statusKey === "completed" ||
-    ((statusKey === "published" || statusKey === "live") && past);
-  $: pillLabel = liveSelling ? "Live • Selling" : ended ? "Ended" : "Draft";
+    ((statusKey === "published" || statusKey === "live") && over);
+  $: pillLabel = liveSelling
+    ? "Live • Selling"
+    : ended
+      ? "Ended"
+      : salesState === "paused"
+        ? "Paused"
+        : salesState === "closed"
+          ? "Sales closed"
+          : statusKey === "live"
+            ? "Live"
+            : statusKey === "published"
+              ? "Published"
+              : "Draft";
+  $: showSalesControls =
+    (statusKey === "published" || statusKey === "live") && salesState !== "closed";
   $: scannerHref = event?.id ? `/dashboard/scanner/${event.id}` : "/dashboard/scanner";
   $: editHref = event?.id
     ? `/dashboard/events/editEvent/${event.id}/step1`
@@ -49,6 +74,28 @@
       day: "numeric",
       year: "numeric",
     });
+  }
+
+  async function setSalesState(next) {
+    if (!event?.id || salesBusy || ended) return;
+    salesBusy = true;
+    try {
+      const res = await fetch(`/api/events/${event.id}/sales-state`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sales_state: next }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body.success) {
+        showToast("error", "Could not update sales", body.error || "Please try again.");
+        return;
+      }
+      await invalidateAll();
+    } catch {
+      showToast("error", "Could not update sales", "Please try again.");
+    } finally {
+      salesBusy = false;
+    }
   }
 </script>
 
@@ -91,32 +138,43 @@
 
     <div class="relative z-10 -mt-2.5 px-3.5">
       <div
-        class="flex items-center gap-2 rounded-[18px] border border-paper-border bg-paper p-2.5 shadow-public-card"
+        class="flex flex-col gap-2 rounded-[18px] border border-paper-border bg-paper p-2.5 shadow-public-card"
       >
-        <a
-          href={scannerHref}
-          class="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-slate-public text-[12.5px] font-bold text-white no-underline hover:bg-slate-chip font-display"
-        >
-          <QrCode class="h-4 w-4 text-brand" aria-hidden="true" />
-          Door Scanner
-        </a>
-        {#if canShare}
-          <button
-            type="button"
-            class="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-paper-border bg-paper text-ink hover:bg-paper-cream"
-            aria-label="Copy event link"
-            on:click={() => (shareOpen = true)}
+        <div class="flex items-center gap-2">
+          <a
+            href={scannerHref}
+            class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[12px] bg-slate-public px-3 text-[12.5px] font-bold text-white no-underline hover:bg-slate-chip font-display"
           >
-            <Share2 class="h-4 w-4 text-brand" aria-hidden="true" />
-          </button>
+            <QrCode class="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+            <span class="truncate">Door Scanner</span>
+          </a>
+          {#if canShare}
+            <button
+              type="button"
+              class="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-paper-border bg-paper text-ink hover:bg-paper-cream"
+              aria-label="Copy event link"
+              on:click={() => (shareOpen = true)}
+            >
+              <Share2 class="h-4 w-4 text-brand" aria-hidden="true" />
+            </button>
+          {/if}
+          <a
+            href={editHref}
+            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-brand text-white no-underline hover:brightness-95"
+            aria-label="Edit event"
+          >
+            <Pencil class="h-4 w-4" aria-hidden="true" />
+          </a>
+        </div>
+        {#if showSalesControls}
+          <EventHubSalesActions
+            {salesState}
+            busy={salesBusy}
+            {ended}
+            layout="stretch"
+            onChange={setSalesState}
+          />
         {/if}
-        <a
-          href={editHref}
-          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-brand text-white no-underline hover:brightness-95"
-          aria-label="Edit event"
-        >
-          <Pencil class="h-4 w-4" aria-hidden="true" />
-        </a>
       </div>
     </div>
   </div>
@@ -180,6 +238,15 @@
           <Pencil class="h-4 w-4" aria-hidden="true" />
           Edit event
         </a>
+        {#if showSalesControls}
+          <span class="mx-0.5 hidden h-6 w-px bg-paper-border xl:block" aria-hidden="true"></span>
+          <EventHubSalesActions
+            {salesState}
+            busy={salesBusy}
+            {ended}
+            onChange={setSalesState}
+          />
+        {/if}
       </div>
     </div>
   </div>

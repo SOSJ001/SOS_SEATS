@@ -81,7 +81,7 @@
     return "All ages";
   }
 
-  function formatDateTime(dateStr, timeStr) {
+  function formatDateTime(dateStr, timeStr, endTimeStr) {
     if (!dateStr) return "—";
     const iso = timeStr
       ? `${dateStr}T${timeStr.length === 5 ? `${timeStr}:00` : timeStr}`
@@ -102,7 +102,8 @@
       minute: "2-digit",
       hour12: true,
     });
-    return `${datePart} · ${timePart}`;
+    const endLabel = endTimeStr ? ` to ${endTimeStr}` : "";
+    return `${datePart} · ${timePart}${endLabel}`;
   }
 
   function namedTypes(data) {
@@ -127,7 +128,11 @@
   }
 
   // Template `{fn()}` does not track `eventData`; keep labels as $: deps.
-  $: dateTimeDisplay = formatDateTime(eventData.date, eventData.time);
+  $: dateTimeDisplay = formatDateTime(
+    eventData.date,
+    eventData.time,
+    eventData.end_time,
+  );
   $: ticketTypesDisplay = isPrivate ? "Invite only" : ticketTypesSummaryFrom(eventData);
   $: audienceDisplay = audienceLabel(eventData.audience_type);
   $: visibilityDisplay = visibilityLabel(eventData.event_visibility);
@@ -187,6 +192,7 @@
         description: eventData.description,
         date: eventData.date,
         time: eventData.time,
+        end_time: eventData.end_time,
         location: eventData.location,
         category: eventData.category,
         is_free_event: !!eventData.is_free_event,
@@ -208,6 +214,7 @@
             name: eventData.name || "",
             date: eventData.date || "",
             time: eventData.time || "",
+            end_time: eventData.end_time || "",
             location: eventData.location || "",
             total_capacity: isPrivate ? 0 : totalCapacityOf(eventData),
             ticket_type_count: isPrivate ? 0 : namedTypes(eventData).length,
@@ -248,6 +255,7 @@
         description: eventData.description,
         date: eventData.date,
         time: eventData.time,
+        end_time: eventData.end_time,
         location: eventData.location,
         is_free_event: !!eventData.is_free_event,
         audience_type: eventData.audience_type,

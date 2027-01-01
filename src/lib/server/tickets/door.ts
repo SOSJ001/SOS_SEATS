@@ -5,6 +5,7 @@
  */
 import { getServerSupabase } from "$lib/server/db";
 import { loadScanHistoryServer, resolveImageUrl } from "$lib/server/tickets";
+import { isEventOver, isEventStarted } from "$lib/eventEnd";
 
 export const DOOR_TIME_ZONE = "Africa/Freetown";
 
@@ -56,11 +57,14 @@ export function doorToday(now = new Date()): string {
   }).format(now);
 }
 
-export function phaseFor(date: string | null, today: string): DoorEventPhase {
-  if (!date) return "upcoming";
-  const day = String(date).slice(0, 10);
-  if (day === today) return "active";
-  return day > today ? "upcoming" : "past";
+export function phaseFor(
+  event: { date?: string | null; time?: string | null; end_time?: string | null },
+  now = Date.now()
+): DoorEventPhase {
+  if (!event?.date) return "upcoming";
+  if (isEventOver(event, now)) return "past";
+  if (isEventStarted(event, now)) return "active";
+  return "upcoming";
 }
 
 const PHASE_RANK: Record<DoorEventPhase, number> = { active: 0, upcoming: 1, past: 2 };
@@ -94,7 +98,8 @@ async function countGuests(
   return count || 0;
 }
 
-const DOOR_EVENT_COLUMNS = "id, name, date, time, location, image_id, organizer";
+const DOOR_EVENT_COLUMNS =
+  "id, name, date, time, end_time, location, image_id, organizer";
 
 type DoorEventsResult = { events: DoorEvent[]; summary: DoorEventsSummary };
 
@@ -178,7 +183,7 @@ async function buildDoorEvents(list: any[]): Promise<DoorEventsResult> {
     location: e.location || null,
     imageUrl: e.image_id ? imageById.get(e.image_id) || null : null,
     organizer: e.organizer || null,
-    phase: phaseFor(e.date, today),
+    phase: phaseFor(e),
     checkedIn: counts[i].checkedIn,
     total: counts[i].total,
   }));

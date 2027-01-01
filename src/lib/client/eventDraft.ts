@@ -64,6 +64,7 @@ type EditableEvent = {
   description?: string | null;
   date?: string | null;
   time?: string | null;
+  end_time?: string | null;
   location?: string | null;
   imageUrl?: string | null;
   is_free_event?: boolean | null;
@@ -88,6 +89,7 @@ export function draftFromEvent(event: EditableEvent): EventDraft {
     description: event.description || "",
     date: event.date || "",
     time: String(event.time || "").slice(0, 5),
+    end_time: String(event.end_time || "").slice(0, 5),
     location: event.location || "",
     imagePreview: event.imageUrl || null,
     is_free_event: !!event.is_free_event,

@@ -5,6 +5,7 @@
  */
 import { getServerSupabase } from "$lib/server/db";
 import { expireStalePayments } from "$lib/server/payments/checkoutHolds";
+import { isEventOver } from "$lib/eventEnd";
 import { env } from "$env/dynamic/public";
 
 const ANONYMOUS_KEY = env.PUBLIC_SUPABASE_ANON_KEY || "anonymous";
@@ -573,6 +574,7 @@ export async function loadMyTicketsForBuyer(
             name,
             date,
             time,
+            end_time,
             location,
             image_id,
             ticket_design_config
@@ -629,7 +631,7 @@ export async function loadMyTicketsForBuyer(
 
     const eventImage = await eventImageUrl(event.image_id);
     const eventStartMs = parseEventStartMs(event.date, event.time);
-    const ended = isEventEnded(eventStartMs);
+    const ended = isEventOver(event);
     const dateLabel = formatDateLong(event.date);
     const dateShort = formatDateShort(event.date);
     const timeLabel = formatTimeLabel(event.time);

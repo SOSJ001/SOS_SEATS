@@ -5,6 +5,7 @@
  * The transfer itself is the transfer_order_item RPC (service role only), logged in ticket_transfers.
  */
 import { getServerSupabase } from "$lib/server/db";
+import { isEventOver } from "$lib/eventEnd";
 import { normalizeUsername } from "$lib/server/auth/username";
 import {
   loadMyTicketsForBuyer,
@@ -248,6 +249,39 @@ export async function loadTransferTicket(
   return tickets.find((t) => t.id === ticketId) ?? null;
 }
 
+/**
+ * True when the session user owns this ticket and its event is over.
+ * Missing or unowned tickets return false so the API can keep the existing 404.
+ */
+export async function ownedTransferTicketEventEnded(
+  userId: string,
+  ticketId: string
+): Promise<boolean> {
+  if (!userId || !ticketId || !UUID_RE.test(ticketId)) return false;
+
+  const db = getServerSupabase();
+  const { data, error } = await db
+    .from("order_items")
+    .select(
+      `
+      id,
+      orders (
+        events ( date, time, end_time )
+      )
+    `
+    )
+    .eq("id", ticketId)
+    .eq("owner_user_id", userId)
+    .maybeSingle();
+
+  if (error || !data) return false;
+
+  const order = one<any>((data as any).orders);
+  const event = one<any>(order?.events);
+  if (!event) return false;
+  return isEventOver(event);
+}
+
 /** Receipt for a transfer the user sent, or null (other users get a 404). */
 export async function loadTransferReceipt(
   userId: string,
@@ -374,6 +408,7 @@ const TRANSFER_ERRORS: Record<string, { status: 404 | 409; error: string }> = {
   not_single: { status: 409, error: "Only single tickets can be transferred" },
   checked_in: { status: 409, error: "This ticket has already been checked in" },
   event_started: { status: 409, error: "This event has already started" },
+  event_ended: { status: 409, error: "This event has already ended" },
   recipient_not_found: { status: 409, error: RECIPIENT_MESSAGES.recipient_not_found },
   recipient_inactive: { status: 409, error: RECIPIENT_MESSAGES.recipient_inactive },
   recipient_unlinked: { status: 409, error: RECIPIENT_MESSAGES.recipient_unlinked },

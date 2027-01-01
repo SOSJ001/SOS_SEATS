@@ -4,6 +4,7 @@
  * dashboard / events list stats.
  */
 import { isPrivateEvent, isPrivateInviteName } from "$lib/eventVisibility.js";
+import { isEventOver } from "$lib/eventEnd";
 
 export const isActiveStatus = (status) => status === "published" || status === "live";
 
@@ -30,7 +31,14 @@ export function coverStatus(status) {
 export function canShareEvent(event) {
   if (!event) return false;
   const status = String(event.dbStatus || event.status || "").toLowerCase();
-  return (event.event_visibility || "public") === "public" && isActiveStatus(status);
+  if ((event.event_visibility || "public") !== "public" || !isActiveStatus(status)) {
+    return false;
+  }
+  return !isEventOver({
+    date: event.rawDate || event.dateRaw || event.date,
+    time: event.time || event.timeRaw,
+    end_time: event.end_time,
+  });
 }
 
 /** Today as YYYY-MM-DD in Sierra Leone time (same rule as the door scanner). */
@@ -84,7 +92,11 @@ export function mapOrganiserEvent(event) {
     : sellableCapacity;
 
   const rawStatus = (event.status || "draft").toLowerCase();
-  const isPast = isPastDate(event.date);
+  const isPast = isEventOver({
+    date: event.date,
+    time: event.time,
+    end_time: event.end_time,
+  });
   const sellable = types.filter((t) => !isPrivateInviteName(t.name));
   const activePrices = sellable
     .filter((t) => t.is_active !== false)
@@ -104,6 +116,8 @@ export function mapOrganiserEvent(event) {
     date: formatEventDate(event.date, event.time),
     dateRaw: dateKey(event.date),
     timeRaw: timeKey(event.time),
+    time: event.time,
+    end_time: event.end_time,
     location: event.location || "",
     image: event.image?.file_path || null,
     // Display-only: past published/live events read as ended. The database status is unchanged.

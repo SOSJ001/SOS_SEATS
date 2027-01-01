@@ -31,7 +31,13 @@ export const GET: RequestHandler = async ({ url, locals }) => {
     if (!result.ok) {
       return json({ success: false, error: result.error }, { status: result.status });
     }
-    return json({ success: true, data: result.payout });
+    const payout = result.payout && typeof result.payout === "object" ? result.payout : null;
+    const id = typeof payout?.id === "string" ? payout.id.trim() : "";
+    const status = typeof payout?.status === "string" ? payout.status.trim() : "";
+    if (!id || !status) {
+      return json({ success: false, error: "Not found" }, { status: 404 });
+    }
+    return json({ success: true, data: { id, status } });
   } catch (error) {
     console.error("Payout status check error:", error);
     return json(

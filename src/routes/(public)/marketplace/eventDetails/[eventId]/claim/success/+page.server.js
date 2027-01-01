@@ -32,6 +32,11 @@ export async function load({ params, locals, url }) {
   const { data: orderItems } = await loadOrderItemsForOrder(orderId);
   const items = orderItems || [];
 
+  const ownedItem = items.find(
+    (item) => item.owner_user_id === locals.userId && item.guest_id
+  );
+  const checkedIn = Boolean(ownedItem?.check_in_time);
+
   const ticketCount =
     items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
 
@@ -57,6 +62,7 @@ export async function load({ params, locals, url }) {
       // HI-FI hardcodes FREE TICKET badge (do not pass GA/VIP names)
       ticketTypes: [{ name: "Free" }],
       qrPayload,
+      checkedIn,
     },
   };
 }

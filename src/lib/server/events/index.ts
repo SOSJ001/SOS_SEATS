@@ -19,7 +19,13 @@ export {
   normalizeSocialMedia,
   normalizeEmail,
 } from "./validate";
-export { isEventOnSale } from "./onSale";
+export {
+  isEventOnSale,
+  canBuyEvent,
+  isEventOpenForMarketplace,
+  canShareMarketplaceEvent,
+  canIssuePrivateTickets,
+} from "./onSale";
 export {
   getMaxPerOrder,
   updateEventSettings,
@@ -181,6 +187,7 @@ export async function createEventWithDetails(
       description,
       date,
       time,
+      end_time,
       location,
       venue_address,
       category,
@@ -208,6 +215,7 @@ export async function createEventWithDetails(
       p_description: description,
       p_date: date,
       p_time: time,
+      p_end_time: end_time || null,
       p_location: location,
       p_venue_address: venue_address,
       p_category: category,
@@ -411,6 +419,9 @@ export async function loadEventUpdateState(
   published_at: string | null;
   image_id: string | null;
   event_visibility: string;
+  date: string | null;
+  time: string | null;
+  end_time: string | null;
   hasTicketSales: boolean;
   hasAnySales: boolean;
   hasPrivateTickets: boolean;
@@ -419,7 +430,7 @@ export async function loadEventUpdateState(
   const { data: event, error } = await db
     .from("events")
     .select(
-      "id, is_free_event, status, published_at, image_id, event_visibility, ticket_types(name, sold_quantity)"
+      "id, is_free_event, status, published_at, image_id, event_visibility, date, time, end_time, ticket_types(name, sold_quantity)"
     )
     .eq("id", eventId)
     .eq("user_id", userId)
@@ -459,6 +470,9 @@ export async function loadEventUpdateState(
     published_at: event.published_at || null,
     image_id: event.image_id || null,
     event_visibility: String(event.event_visibility || "public").toLowerCase(),
+    date: event.date || null,
+    time: event.time || null,
+    end_time: event.end_time || null,
     hasTicketSales,
     hasAnySales,
     hasPrivateTickets: (privateCount || 0) > 0,

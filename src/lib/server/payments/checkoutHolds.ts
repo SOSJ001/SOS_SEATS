@@ -85,6 +85,31 @@ export async function listRecentReplacedHolds(input: {
     }));
 }
 
+export async function findPendingHold(input: {
+  eventId: string;
+  buyerId: string;
+}): Promise<HoldRow | null> {
+  await expireStalePayments();
+  const { data, error } = await getServerSupabase()
+    .from("checkout_holds")
+    .select(
+      "id, event_id, buyer_id, status, paid, payment_code_id, order_id, amount, selected_tickets, payment_method"
+    )
+    .eq("event_id", input.eventId)
+    .eq("buyer_id", input.buyerId)
+    .eq("status", "pending")
+    .eq("paid", false)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error("[findPendingHold]", error.message);
+    return null;
+  }
+  return (data as HoldRow) || null;
+}
+
 export async function updateHold(holdId: string, updates: Record<string, unknown>) {
   const { error } = await getServerSupabase()
     .from("checkout_holds")

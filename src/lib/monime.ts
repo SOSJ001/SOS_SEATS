@@ -92,7 +92,7 @@ class MonimeService {
 
     const result = await response.json();
 
-    if (result.success && result.data) {
+    if (result.success && result.data?.id && result.data?.ussdCode) {
       return result.data;
     } else {
       const errorMessage = result.error || "Unknown API error";
@@ -141,9 +141,6 @@ class MonimeService {
   async getPaymentCodeStatus(paymentCodeId: string): Promise<{
     id: string;
     status: string;
-    ussdCode: string;
-    processedPaymentData?: any;
-    metadata?: Record<string, any>;
   }> {
     const response = await fetch(
       `/api/monime/payment-code-status?codeId=${encodeURIComponent(paymentCodeId)}`,
@@ -166,8 +163,11 @@ class MonimeService {
 
     const result = await response.json();
 
-    if (result.success && result.data) {
-      return result.data;
+    if (result.success && result.data?.id && result.data?.status) {
+      return {
+        id: String(result.data.id),
+        status: String(result.data.status),
+      };
     } else {
       throw new Error(result.error || "Unknown API error");
     }
@@ -184,27 +184,6 @@ class MonimeService {
   ): Promise<{
     id: string;
     status: string;
-    amount: { currency: string; value: number };
-    source?: { financialAccountId?: string; transactionReference?: string };
-    destination: {
-      type?: string;
-      providerId?: string;
-      accountId?: string;
-      phoneNumber?: string;
-      transactionReference?: string;
-    };
-    fees?: Array<{
-      code: string;
-      amount: { currency: string; value: number };
-      metadata?: Record<string, any>;
-    }>;
-    failureDetail?: {
-      code: string;
-      message?: string;
-    };
-    createTime: string;
-    updateTime?: string;
-    metadata?: Record<string, any>;
   }> {
     const fetchToUse = fetchFn || fetch;
     const response = await fetchToUse(
@@ -228,8 +207,11 @@ class MonimeService {
 
     const result = await response.json();
 
-    if (result.success && result.data) {
-      return result.data;
+    if (result.success && result.data?.id && result.data?.status) {
+      return {
+        id: String(result.data.id),
+        status: String(result.data.status),
+      };
     } else {
       throw new Error(result.error || "Unknown API error");
     }

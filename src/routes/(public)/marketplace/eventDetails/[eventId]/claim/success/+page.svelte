@@ -64,6 +64,7 @@
         ticketCount={order.ticketCount}
         orderNumber={order.orderNumber}
         qrData={order.qrPayload}
+        checkedIn={order.checkedIn}
         {shareUrl}
       />
     </div>
@@ -111,6 +112,7 @@
             ticketCount={order.ticketCount}
             orderNumber={order.orderNumber}
             qrData={order.qrPayload}
+            checkedIn={order.checkedIn}
             {shareUrl}
           />
         </div>

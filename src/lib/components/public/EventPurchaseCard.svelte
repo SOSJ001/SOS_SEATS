@@ -19,6 +19,7 @@
   export let disclaimer = "";
   export let disabled = false;
   export let loading = false;
+  export let salesOpen = true;
   /** Show Orange Money / Afrimoney secondary actions under primary CTA */
   export let showMmMethods = false;
   export let processingOrangeMoney = false;
@@ -118,19 +119,25 @@
     </div>
   </div>
 
-  <button
-    type="button"
-    class="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:bg-paper-border disabled:text-ink-muted {disabled
-      ? 'bg-paper-border text-ink-muted'
-      : 'bg-brand shadow-public-cta'}"
-    {disabled}
-    on:click={onPrimary}
-  >
-    {buttonLabel}
-    {#if !disabled && !loading && ctaLabel !== "Claim Free"}
-      <ArrowRight size={16} aria-hidden="true" />
-    {/if}
-  </button>
+  {#if salesOpen}
+    <button
+      type="button"
+      class="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:bg-paper-border disabled:text-ink-muted {disabled
+        ? 'bg-paper-border text-ink-muted'
+        : 'bg-brand shadow-public-cta'}"
+      {disabled}
+      on:click={onPrimary}
+    >
+      {buttonLabel}
+      {#if !disabled && !loading && ctaLabel !== "Claim Free"}
+        <ArrowRight size={16} aria-hidden="true" />
+      {/if}
+    </button>
+  {:else}
+    <p class="m-0 rounded-xl bg-paper-cream px-3 py-3 text-center text-sm font-semibold text-ink-secondary">
+      Tickets are not on sale right now.
+    </p>
+  {/if}
 
   {#if showMmMethods}
     <div class="flex flex-col gap-2">

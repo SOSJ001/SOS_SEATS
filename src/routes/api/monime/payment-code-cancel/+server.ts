@@ -39,7 +39,7 @@ export const DELETE: RequestHandler = async ({ url, locals, cookies }) => {
 
     // Only after Monime confirms, so a paid attempt is never shown as cancelled.
     await markPaymentCodeEnded(codeId, "cancelled");
-    return json({ success: true, data: cancelled.data });
+    return json({ success: true });
   } catch (error) {
     return json(
       {

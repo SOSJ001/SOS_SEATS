@@ -13,6 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import { sessionFromDb } from "$lib/store";
 import { DEFAULT_CATEGORY } from "$lib/eventCategories";
 import { isPrivateInviteName } from "$lib/eventVisibility.js";
+import { isEventOver } from "$lib/eventEnd";
 import { env } from "$env/dynamic/public";
 
 // Get environment variables
@@ -190,20 +191,25 @@ export async function loadPublicEvents() {
     const { data: events, error } = await supabase
       .from("events")
       .select(
-        "id, name, date, time, location, image_id, is_free_event, category, tags, description, organizer, total_capacity"
+        "id, name, date, time, end_time, location, image_id, is_free_event, category, tags, description, organizer, total_capacity, status, event_visibility, sales_state"
       )
       .eq("event_visibility", "public")
       .eq("status", "published")
-      .gte("date", new Date().toISOString().split("T")[0]) // Show events from today onwards
+      .gte(
+        "date",
+        new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+      )
       .order("date", { ascending: true });
 
     if (error) {
       return [];
     }
 
+    const openEvents = (events || []).filter((event) => !isEventOver(event));
+
     // Load related data for each event
     const transformedEvents = await Promise.all(
-      events.map(async (event) => {
+      openEvents.map(async (event) => {
         // Load ticket types for this event
         const { data: ticketTypes } = await supabase
           .from("ticket_types")
