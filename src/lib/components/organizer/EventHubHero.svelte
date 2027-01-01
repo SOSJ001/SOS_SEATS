@@ -10,6 +10,8 @@
   import { invalidateAll } from "$app/navigation";
   import EventCover from "$lib/components/event/EventCover.svelte";
   import EventHubSalesActions from "$lib/components/organizer/EventHubSalesActions.svelte";
+  import StopSalesConfirmDialog from "$lib/components/organizer/StopSalesConfirmDialog.svelte";
+  import PauseSalesConfirmDialog from "$lib/components/organizer/PauseSalesConfirmDialog.svelte";
   import ShareEventModal from "$lib/components/ShareEventModal.svelte";
   import { canShareEvent } from "$lib/components/organizer/events/mapOrganiserEvent.js";
   import { isEventOver } from "$lib/eventEnd";
@@ -20,6 +22,8 @@
 
   let shareOpen = false;
   let salesBusy = false;
+  let stopConfirmOpen = false;
+  let pauseConfirmOpen = false;
 
   $: dateVenueLine = (() => {
     const datePart = formatShortDate(event?.rawDate);
@@ -76,8 +80,42 @@
     });
   }
 
+  function requestSalesChange(next) {
+    if (next === "closed") {
+      if (salesBusy || ended) return;
+      stopConfirmOpen = true;
+      return;
+    }
+    if (next === "paused") {
+      if (salesBusy || ended) return;
+      pauseConfirmOpen = true;
+      return;
+    }
+    setSalesState(next);
+  }
+
+  function cancelPauseSales() {
+    if (salesBusy) return;
+    pauseConfirmOpen = false;
+  }
+
+  async function confirmPauseSales() {
+    const paused = await setSalesState("paused");
+    if (paused) pauseConfirmOpen = false;
+  }
+
+  function cancelStopSales() {
+    if (salesBusy) return;
+    stopConfirmOpen = false;
+  }
+
+  async function confirmStopSales() {
+    const closed = await setSalesState("closed");
+    if (closed) stopConfirmOpen = false;
+  }
+
   async function setSalesState(next) {
-    if (!event?.id || salesBusy || ended) return;
+    if (!event?.id || salesBusy || ended) return false;
     salesBusy = true;
     try {
       const res = await fetch(`/api/events/${event.id}/sales-state`, {
@@ -88,11 +126,13 @@
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.success) {
         showToast("error", "Could not update sales", body.error || "Please try again.");
-        return;
+        return false;
       }
       await invalidateAll();
+      return true;
     } catch {
       showToast("error", "Could not update sales", "Please try again.");
+      return false;
     } finally {
       salesBusy = false;
     }
@@ -172,7 +212,7 @@
             busy={salesBusy}
             {ended}
             layout="stretch"
-            onChange={setSalesState}
+            onChange={requestSalesChange}
           />
         {/if}
       </div>
@@ -244,7 +284,7 @@
             {salesState}
             busy={salesBusy}
             {ended}
-            onChange={setSalesState}
+            onChange={requestSalesChange}
           />
         {/if}
       </div>
@@ -252,4 +292,16 @@
   </div>
 
   <ShareEventModal {event} isOpen={shareOpen} on:close={() => (shareOpen = false)} />
+  <StopSalesConfirmDialog
+    bind:open={stopConfirmOpen}
+    busy={salesBusy}
+    on:cancel={cancelStopSales}
+    on:confirm={confirmStopSales}
+  />
+  <PauseSalesConfirmDialog
+    bind:open={pauseConfirmOpen}
+    busy={salesBusy}
+    on:cancel={cancelPauseSales}
+    on:confirm={confirmPauseSales}
+  />
 {/if}
